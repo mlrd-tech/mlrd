@@ -1,0 +1,5 @@
+ddb:
+  table_name: test
+limits:
+  batch-get-parallel: 16
+  batch-write-parallel: 4

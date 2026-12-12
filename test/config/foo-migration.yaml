@@ -1,0 +1,11 @@
+ddb:
+  table_name: foo
+  primary_key:
+    partition_key: "S,foo"
+
+migration:
+  step: "pre-sql"
+
+sql:
+  hostname: 127.0.0.1:3306
+  password: "test"

@@ -1,0 +1,14 @@
+# @AI
+ddb:
+  table_name: "paginate_nosk"
+  primary_key:
+    partition_key: "S,p"
+  indexes:
+    gsk:
+      partition_key: "S,g"
+      sort_key: "N,n"
+    gnosk:
+      partition_key: "S,g"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

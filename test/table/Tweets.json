@@ -1,0 +1,54 @@
+{
+	"TableName": "Tweets",
+	"AttributeDefinitions": [
+		{ "AttributeName": "Id",        "AttributeType": "N" },
+		{ "AttributeName": "Username",  "AttributeType": "S" },
+		{ "AttributeName": "Timestamp", "AttributeType": "N" },
+		{ "AttributeName": "Likes",     "AttributeType": "N" }
+	],
+	"KeySchema": [
+		{ "AttributeName": "Id", "KeyType": "HASH" }
+	],
+	"GlobalSecondaryIndexes": [
+		{
+			"IndexName": "UserTimestamp",
+			"KeySchema": [
+				{ "AttributeName": "Username",  "KeyType": "HASH" },
+				{ "AttributeName": "Timestamp", "KeyType": "RANGE" }
+			],
+			"Projection": { "ProjectionType": "ALL" },
+			"ProvisionedThroughput": {
+				"ReadCapacityUnits": 25,
+				"WriteCapacityUnits": 25
+			}
+		},
+		{
+			"IndexName": "Timestamp",
+			"KeySchema": [
+				{ "AttributeName": "Timestamp", "KeyType": "HASH" }
+			],
+			"Projection": { "ProjectionType": "ALL" },
+			"ProvisionedThroughput": {
+				"ReadCapacityUnits": 25,
+				"WriteCapacityUnits": 25
+			}
+		},
+		{
+			"IndexName": "Likes",
+			"KeySchema": [
+				{ "AttributeName": "Likes", "KeyType": "HASH" }
+			],
+			"Projection": { "ProjectionType": "KEYS_ONLY" },
+			"ProvisionedThroughput": {
+				"ReadCapacityUnits": 25,
+				"WriteCapacityUnits": 25
+			}
+		}
+	],
+	"BillingMode": "PROVISIONED",
+	"ProvisionedThroughput": {
+		"ReadCapacityUnits": 25,
+		"WriteCapacityUnits": 25
+	},
+	"TableClass": "STANDARD"
+}

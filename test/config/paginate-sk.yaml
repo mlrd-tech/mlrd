@@ -1,0 +1,15 @@
+# @AI
+ddb:
+  table_name: "paginate_sk"
+  primary_key:
+    partition_key: "S,p"
+    sort_key: "N,s"
+  indexes:
+    gsk:
+      partition_key: "S,g"
+      sort_key: "N,n"
+    gnosk:
+      partition_key: "S,g"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

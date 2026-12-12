@@ -1,0 +1,11 @@
+ddb:
+  table_name: devices
+  primary_key:
+    partition_key: "B,deviceId"
+    sort_key: "B,pkt"
+  indexes:
+    checksum:
+      partition_key: "B,checksum"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

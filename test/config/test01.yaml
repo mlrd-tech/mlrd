@@ -1,0 +1,15 @@
+ddb:
+  table_name: test01
+  primary_key:
+    partition_key: "S,author"
+    sort_key: "S,title"
+  indexes:
+    ISBN:
+      partition_key: "N,ISBN"
+      project: include
+      include:
+        - "publishYear"
+        - "publisher"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

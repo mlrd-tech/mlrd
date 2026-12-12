@@ -1,0 +1,15 @@
+api:
+  addr: "10.0.0.1:8000"
+log:
+  text: true
+  level: error
+  subsys:
+    init: debug
+disable:
+  - aws-auto-region
+metrics:
+  endpoint: "http://10.0.0.9:1234"
+  freq: "1s"
+  percentiles: [95, 99]
+table_admin:
+  config_dir: "test/"

@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+export TMPDIR=$HOME/tmp
+TEMP_FILE=$(mktemp)
+pkgs="."
+[[ -f ".testcoverage" ]] && pkgs="$(<.testcoverage)"
+echo "# Covering $pkgs"
+set +e
+go test -coverpkg="$pkgs" -coverprofile="$TEMP_FILE" "$@"
+go tool cover -html="$TEMP_FILE"
+rm -f "$TEMP_FILE"

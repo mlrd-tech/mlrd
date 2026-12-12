@@ -1,0 +1,15 @@
+{
+	"TableName": "GenericPk",
+	"AttributeDefinitions": [
+		{ "AttributeName": "Id", "AttributeType": "N" }
+	],
+	"KeySchema": [
+		{ "AttributeName": "Id", "KeyType": "HASH" }
+	],
+	"BillingMode": "PROVISIONED",
+	"ProvisionedThroughput": {
+		"ReadCapacityUnits": 25,
+		"WriteCapacityUnits": 25
+	},
+	"TableClass": "STANDARD"
+}

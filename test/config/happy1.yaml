@@ -1,0 +1,14 @@
+migration:
+  step: "backfill" # Reset by test.Harness
+ddb:
+  table_name: "h.ppy-1"
+  primary_key:
+    partition_key: "S,🤣"
+  indexes:
+    "i.d-x":
+      partition_key: "N,😀"
+    "bobby":
+      partition_key: 'S,d); DROP TABLE "h.ppy-1_1"; --' # = Happy1SQLInjection
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

@@ -1,0 +1,22 @@
+ddb:
+  table_name: idxProject
+  primary_key:
+    partition_key: "S,part"
+    sort_key: "N,sort"
+  indexes:
+    all:
+      partition_key: "S,a"
+      sort_key: "S,b"
+      project: ALL
+    keys_only:
+      partition_key: "S,a"
+      sort_key: "S,b"
+      project: keys_only
+    included:
+      partition_key: "S,a"
+      sort_key: "S,b"
+      project: include
+      include: [":-)"]
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

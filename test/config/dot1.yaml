@@ -1,0 +1,10 @@
+ddb:
+  table_name: dot
+  primary_key:
+    partition_key: "N,id"
+  indexes:
+    idx:
+      partition_key: "S,a.b" # attrib is literal "a.b"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

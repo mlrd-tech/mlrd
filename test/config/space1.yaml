@@ -1,0 +1,10 @@
+ddb:
+  table_name: space
+  primary_key:
+    partition_key: "N,id"
+  indexes:
+    spaceA:
+      partition_key: "S,a z"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

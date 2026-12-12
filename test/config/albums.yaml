@@ -1,0 +1,13 @@
+migration:
+  step: "backfill" # Reset by test.Harness
+ddb:
+  table_name: Albums
+  primary_key:
+    partition_key: "S,Artist"
+    sort_key: "S,Title"
+  indexes:
+    Year:
+      partition_key: "N,Year"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

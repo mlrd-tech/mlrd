@@ -1,0 +1,9 @@
+migration:
+  step: "backfill" # Reset by test.Harenss
+ddb:
+  table_name: GenericPk
+  primary_key:
+    partition_key: "S,Id"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

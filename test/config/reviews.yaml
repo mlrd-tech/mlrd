@@ -1,0 +1,8 @@
+ddb:
+  table_name: "reviews"
+  primary_key:
+    partition_key: "N,id"
+  ttl: "ttl"
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"

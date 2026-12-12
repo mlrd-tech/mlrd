@@ -1,0 +1,9 @@
+*.out
+*.swp
+*.log
+*.sh
+.idea
+bin/mlrd/mlrd
+bin/mlrd/*.yaml
+test/docker/dynamodb/
+test/loader/loader

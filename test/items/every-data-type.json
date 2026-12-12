@@ -1,0 +1,49 @@
+{
+	"aBinary" : { 
+		"B": "DQ4KDQsODg8="
+	},
+	"aBoolTrue": {
+		"BOOL": true
+	},
+	"aBinarySet": {
+		"BS": [
+			 "DAAMAAwPDw8=",
+			 "DQ4KDQsODg8="
+		]
+	},
+	"aList": {
+		"L": [ 
+			{"S":"string1"},
+			{"N":"1"},
+			{"L": [
+				{"S":"string2"},
+				{"N":"2"}
+			]}	
+		]
+	},
+	"aMap": {
+		"M": { 
+			"val1": {"S":"string3"},
+			"val2": {
+				"M": {
+					"val3": {"N":"3"}
+				}
+			}
+		}
+	},
+	"aNumber": {
+		"N": "4"
+	},
+	"aNumberSet": {
+		"NS": [ "5", "6" ]
+	},
+	"aNull": {
+		"NULL": true
+	},
+	"aString": {
+		"S": "string5"
+	},
+	"aStringSet": {
+		"SS": [ "string6" ]
+	}
+}

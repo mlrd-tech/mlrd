@@ -1,0 +1,33 @@
+{
+    "AttributeDefinitions": [
+        { "AttributeName": "Artist", "AttributeType": "S" },
+        { "AttributeName": "Title",  "AttributeType": "S" },
+        { "AttributeName": "Year",   "AttributeType": "N" }
+    ],
+    "TableName": "Albums",
+    "KeySchema": [
+		{ "AttributeName": "Artist", "KeyType": "HASH" },
+		{ "AttributeName": "Title",  "KeyType": "RANGE" }
+    ],
+    "GlobalSecondaryIndexes": [
+        {
+            "IndexName": "Year",
+            "KeySchema": [
+                { "AttributeName": "Year", "KeyType": "HASH" }
+            ],
+            "Projection": {
+                "ProjectionType": "ALL"
+            },
+            "ProvisionedThroughput": {
+                "ReadCapacityUnits": 5,
+                "WriteCapacityUnits": 5
+            }
+        }
+    ],
+    "BillingMode": "PROVISIONED",
+    "ProvisionedThroughput": {
+        "ReadCapacityUnits": 5,
+        "WriteCapacityUnits": 5
+    },
+    "TableClass": "STANDARD"
+}

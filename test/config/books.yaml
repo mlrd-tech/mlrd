@@ -1,0 +1,30 @@
+migratoion:
+  step: "backfill" # Reset by test.Harness
+ddb:
+  table_name: Books
+  primary_key:
+    partition_key: "S,ISBN"
+  indexes:
+    Author:
+      partition_key: "S,Author"
+      sort_key: "S,Title"
+    Title:
+      partition_key: "S,Title"
+      project: INCLUDE
+      include:
+        - "Author"
+        - "Year"
+    Year:
+      partition_key: "N,Year"
+      sort_key: "S,Title"
+    Topic:
+      partition_key: "S,Topic"
+      project: INCLUDE
+      include:
+        - "Author"
+        - "Title"
+        - "Year"
+
+sql:
+  password: "reset by test.Harness"
+  type: "mysql"
