@@ -12,7 +12,7 @@ require (
 	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.35.4
 	github.com/go-mysql/hotswap-dsn-driver v1.0.1
 	github.com/go-sql-driver/mysql v1.8.1
-	github.com/go-test/deep v1.1.1
+	github.com/go-test/deep v1.2.0
 	github.com/mlrd-tech/dt v1.0.1
 	github.com/shopspring/decimal v1.6.0
 	go.opentelemetry.io/otel v1.47.0

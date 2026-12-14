@@ -135,7 +135,7 @@ func Test_Ctrl(t *testing.T) {
 
 	// Create missing index on existing col, which shouldn't happen normally
 	// unless someone is messing with the table def :-(
-	_, err = dbc.ExecContext(t.Context(), "ALTER TABLE "+tbl3.Name+" DROP INDEX \"_Author\" /*mysql.Test_Ctrl*/")
+	_, err = dbc.ExecContext(t.Context(), "ALTER TABLE "+tbl3.Name+" DROP INDEX `_Author` /*mysql.Test_Ctrl*/")
 	test.Nil(t, err)
 	test.Nil(t, ctrlBooks.Init(t.Context())) // recreate index
 }

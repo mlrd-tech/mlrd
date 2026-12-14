@@ -132,7 +132,7 @@ func Test_SQL_Injection(t *testing.T) {
 
 func tableExists(db *sql.DB, tableName string) bool {
 	var n int
-	err := db.QueryRowContext(context.Background(), `SELECT 1 FROM "`+tableName+`" LIMIT 0`).Scan(&n)
+	err := db.QueryRowContext(context.Background(), "SELECT 1 FROM `"+tableName+"` LIMIT 0").Scan(&n)
 	return err == nil || err == sql.ErrNoRows
 }
 
