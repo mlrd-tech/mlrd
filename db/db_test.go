@@ -36,7 +36,7 @@ func Test_Table(t *testing.T) {
 	got := db.NewTable(ddbTable, sql)
 	expect := db.Table{
 		DDB:     `Albums`,
-		Name:    `"db1"."Albums"`,
+		Name:    "`db1`.`Albums`",
 		PriCols: "pk, NULL",
 		Pk:      pk,
 	}
@@ -45,14 +45,14 @@ func Test_Table(t *testing.T) {
 	}
 
 	d := got.Database()
-	if d != `"db1"` {
-		t.Errorf("got db %s, expected \"db1\"", d)
+	if d != "`db1`" {
+		t.Errorf("got db %s, expected `db1`", d)
 	}
 
 	got = db.NewInternalTable("hb", got)
 	expect = db.Table{
 		DDB:     `Albums`,
-		Name:    `"db1"."_$hb_Albums"`,
+		Name:    "`db1`.`_$hb_Albums`",
 		PriCols: "pk, NULL",
 		Pk:      pk,
 	}

@@ -664,7 +664,7 @@ func createTable(ctx context.Context, dd *ddb.Table, my db.Node, s options, dbc 
 // quote (and escape) dbName, else this function panics. Standard practice is
 // passing tbl.Database() for dbName, where tbl is a db.Table.
 func use(ctx context.Context, db *sql.DB, dbName string) (*sql.Conn, error) {
-	if len(dbName) < 2 || dbName[0] != '"' {
+	if len(dbName) < 2 || dbName[0] != '`' {
 		panic("dbName not quoted: " + dbName)
 	}
 	conn, err := db.Conn(ctx)

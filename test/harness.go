@@ -301,7 +301,7 @@ func (h *Harness) initDataset(ds Dataset) (string, *config.Table, error) {
 	priCols, _ := cfg.DDB.PrimaryKeyColumns()
 	h.tbl[testTable] = db.Table{
 		DDB:     testTable,
-		Name:    fmt.Sprintf(`"%s"."%s"`, MYSQL_DB, testTable),
+		Name:    fmt.Sprintf("`%s`.`%s`", MYSQL_DB, testTable),
 		PriCols: priCols,
 		Pk:      db.KeyColumn{Name: "pk", Code: ds.PkCode},
 		Sk:      db.KeyColumn{Name: "sk", Code: ds.SkCode},
@@ -1133,7 +1133,7 @@ func (h *Harness) TestTable(tableName string) (string, db.Table) {
 	}
 	dbName := MYSQL_DB
 	tableName += strconv.Itoa(int(h.testNo))
-	return tableName, db.Table{DDB: tableName, Name: fmt.Sprintf(`"%s"."%s"`, dbName, tableName)}
+	return tableName, db.Table{DDB: tableName, Name: fmt.Sprintf("`%s`.`%s`", dbName, tableName)}
 }
 
 func (h *Harness) TruncateTable(testTable string) {

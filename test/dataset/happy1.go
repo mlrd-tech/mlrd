@@ -8,7 +8,7 @@ import (
 	"github.com/mlrd-tech/mlrd/test"
 )
 
-var Happy1SQLInjection = `d); DROP TABLE "h.ppy-1_1"; --`
+var Happy1SQLInjection = "d); DROP TABLE `h.ppy-1_1`; --"
 
 var Happy1 = test.Dataset{
 	TableName: "h.ppy-1",

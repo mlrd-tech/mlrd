@@ -66,7 +66,7 @@ func NewTable(dd ddb.Table, sql Node) Table {
 	if !ddb.ValidTableName(sql.Db) || !ddb.ValidTableName(sql.TableName) {
 		panic("NewTable: invalid db or table: " + sql.Db + " " + sql.TableName)
 	}
-	dataTable := `"` + sql.Db + `"."` + sql.TableName + `"`
+	dataTable := "`" + sql.Db + "`.`" + sql.TableName + "`"
 
 	return Table{
 		DDB:     dd.TableName,
@@ -77,14 +77,12 @@ func NewTable(dd ddb.Table, sql Node) Table {
 	}
 }
 
-var identSplit = regexp.MustCompile(`"\."`)
-
 func NewInternalTable(name string, tbl Table) Table {
 	it := tbl // copy
 	n := identSplit.FindStringIndex(tbl.Name)
 	dot := n[0] + 1
 	tblName := tbl.Name[dot+2 : len(tbl.Name)-1]
-	it.Name = tbl.Name[0:dot+1] + `"_$` + name + `_` + tblName + `"`
+	it.Name = tbl.Name[0:dot+1] + "`_$" + name + `_` + tblName + "`"
 	return it
 }
 
@@ -95,10 +93,13 @@ func (tbl Table) Database() string {
 	return tbl.Name[:dot]
 }
 
-var identEscape = strings.NewReplacer(`"`, `""`)
+var (
+	identEscape = strings.NewReplacer("`", "``")
+	identSplit  = regexp.MustCompile("`.`")
+)
 
 func Ident(s string) string {
-	return `"` + identEscape.Replace(s) + `"`
+	return "`" + identEscape.Replace(s) + "`"
 }
 
 type KeyColumn struct {
@@ -437,9 +438,10 @@ type Node struct {
 	Type         string
 	TLS          tls.Config
 	AWS          aws.RDS
-	MaxConn      uint      `yaml:"max_conn"`
-	MaxIdle      uint      `yaml:"max_conn_idle"`
-	Flags        ff.Subset `yaml:"-"          json:"-" deep:"-"`
+	MaxConn      uint           `yaml:"max_conn"`
+	MaxIdle      uint           `yaml:"max_conn_idle"`
+	Flags        ff.Subset      `yaml:"-"          json:"-" deep:"-"`
+	MySQL        map[string]any // MySQL-specific options
 }
 
 func (c *Node) Finalize(tableName string, flags ff.Set) error {
@@ -528,8 +530,6 @@ type Credentials struct {
 
 type CredentialFunc func(context.Context) (Credentials, error)
 
-var Vitess bool
-
 var (
 	rdsAddr    = regexp.MustCompile(`rds\.amazonaws\.com(:\d+)?$`)
 	portSuffix = regexp.MustCompile(`:\d+$`)
@@ -538,6 +538,10 @@ var (
 		"/var/lib/mysql/mysql.sock", // distro default
 	}
 )
+
+type MySQLOptions struct {
+	AllowNativePasswords bool
+}
 
 // Connect connects to the data table. This is the only method suitable for
 // data access.
@@ -584,9 +588,6 @@ func connect(cfg Node, tableName string, dataConn bool) (*sql.DB, error) {
 	var hostname string
 	if net == "tcp" {
 		hostname = portSuffix.ReplaceAllString(addr, "")
-	}
-	if strings.HasSuffix(hostname, "psdb.cloud") {
-		Vitess = true
 	}
 
 	// ----------------------------------------------------------------------
@@ -676,6 +677,11 @@ func connect(cfg Node, tableName string, dataConn bool) (*sql.DB, error) {
 		}
 	}
 
+	var opts MySQLOptions
+	if err := util.ToStruct(cfg.MySQL, &opts); err != nil {
+		return nil, err
+	}
+
 	// ----------------------------------------------------------------------
 	// Create DSN and *sql.DB
 
@@ -687,6 +693,7 @@ func connect(cfg Node, tableName string, dataConn bool) (*sql.DB, error) {
 		DBName: cfg.Db,
 
 		AllowCleartextPasswords: cfg.AWS.IAMAuth, // IAM requires; auth token is encrypted
+		AllowNativePasswords:    opts.AllowNativePasswords,
 		ClientFoundRows:         dataConn,
 		InterpolateParams:       true,
 		MultiStatements:         true, // needed for MEWL; see store.Tx
@@ -696,7 +703,7 @@ func connect(cfg Node, tableName string, dataConn bool) (*sql.DB, error) {
 			"innodb_lock_wait_timeout": "2",
 			"charset":                  "utf8mb4",
 			"collation_connection":     "utf8mb4_0900_bin",
-			"sql_mode":                 "'ANSI_QUOTES,ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
+			"sql_mode":                 "'ONLY_FULL_GROUP_BY,STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION'",
 		},
 	}
 	maps.Copy(dsnCfg.Params, extraParams)
