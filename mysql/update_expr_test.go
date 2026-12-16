@@ -61,7 +61,7 @@ func init() {
 
 func testUpdateExpr(t *testing.T, tc updExprTest) {
 	t.Helper()
-	e, err := ddb.NewUpdate(tc.e, ddb.LegacyUpdate{}, tc.nv, test.AlbumsPk.PkName, test.AlbumsPk.SkName)
+	e, err := ddb.NewUpdate(tc.e, tc.nv, test.AlbumsPk.PkName, test.AlbumsPk.SkName)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -463,7 +463,7 @@ func Test_UpdateExpr_Invalid(t *testing.T) {
 		"set Tracks = :s + :n", // cannot +/- non-numeric
 	}
 	for _, s := range invalid {
-		e, err := ddb.NewUpdate(s, ddb.LegacyUpdate{}, nv, "Artist", "Title")
+		e, err := ddb.NewUpdate(s, nv, "Artist", "Title")
 		test.Nil(t, err)
 		_, err = mysql.SQLUpdate(e, nv, albumsIndexer, true, "DECIMAL(10,2)")
 		t.Log(s, err)

@@ -5,6 +5,7 @@ package ddb
 
 import (
 	"encoding/json"
+	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
@@ -62,7 +63,7 @@ func (i *WriteItem) UpdateItemInput() *dynamodb.UpdateItemInput {
 		ConditionExpression:                 nilstr(&i.ConditionExpression),
 		ExpressionAttributeNames:            i.ExpressionAttributeNames,
 		ExpressionAttributeValues:           i.ExpressionAttributeValues.AV(),
-		UpdateExpression:                    &i.UpdateExpression,
+		UpdateExpression:                    nilstr(&i.UpdateExpression),
 		ReturnValues:                        ReturnValues(i.ReturnValues),
 		ReturnValuesOnConditionCheckFailure: ReturnValuesCCF(i.ReturnValuesCCF),
 	}
@@ -100,33 +101,85 @@ func (i *WriteItem) PkItem() Item {
 func (i *WriteItem) ParseExpressions(pk, sk string) ([]metrics.CounterType, merr.Error) {
 	var m []metrics.CounterType
 
+	// Legacy params AttributeUpdates, Expected, and ConditionalOperator
+	// can't be mixed with any expression params
+	legacyUpdate := len(i.AttributeUpdates) > 0
+	legacyCond := len(i.Expected) > 0
+	legacy := legacyUpdate || legacyCond || i.ConditionalOperator != ""
+	if legacy && i.UpdateExpression != "" {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "UpdateExpression cannot be used with AttributeUpdates, Expected, or ConditionalOperator")
+	}
+	if legacy && i.ConditionExpression != "" {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ConditionExpression cannot be used with AttributeUpdates, Expected, or ConditionalOperator")
+	}
+	if legacy && len(i.ExpressionAttributeNames) > 0 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ExpressionAttributeNames cannot be used with AttributeUpdates, Expected, or ConditionalOperator")
+	}
+	if legacy && len(i.ExpressionAttributeValues) > 0 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ExpressionAttributeValues cannot be used with AttributeUpdates, Expected, or ConditionalOperator")
+	}
+	if i.ConditionalOperator != "" && len(i.Expected) < 2 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ConditionalOperator requires two or more Expected")
+	}
+
+	// Legacy params translate to an expresseion, ExpressionAttributeNames,
+	// and ExpressionAttributeValues
+	if legacyUpdate || legacyCond {
+		if i.ExpressionAttributeNames == nil {
+			i.ExpressionAttributeNames = map[string]string{}
+		}
+		if i.ExpressionAttributeValues == nil {
+			i.ExpressionAttributeValues = Item{}
+		}
+	}
+
+	// -- ConditionExpression -----------------------------------------------
 	lc := LegacyCond{
-		Expected:     i.Expected,
-		CondOp:       i.ConditionalOperator,
-		AttribNames:  i.ExpressionAttributeNames,
-		AttribValues: i.ExpressionAttributeValues,
+		Expected: i.Expected,
+		CondOp:   i.ConditionalOperator,
+		Names:    i.ExpressionAttributeNames,
+		Values:   i.ExpressionAttributeValues,
 	}
 	var err error
-
-	i.Condition, err = NewCondition(i.ConditionExpression, lc, i, pk, sk)
+	i.Condition, err = NewCondition(i.ConditionExpression, &lc, i, pk, sk)
 	if err != nil {
 		return nil, merr.ErrExpr{Type: expr.COND, Err: err}
 	}
-	if i.Condition != nil && i.Condition.Legacy {
+	if i.Condition != nil && legacyCond {
 		m = append(m, metrics.LegacyExprCond)
+		i.ConditionExpression = lc.ConditionExpression
+		i.Expected = nil
+		i.ConditionalOperator = ""
 	}
 
-	lu := LegacyUpdate{
-		Actions:      i.AttributeUpdates,
-		AttribNames:  i.ExpressionAttributeNames,
-		AttribValues: i.ExpressionAttributeValues,
+	// -- UpdateExpression --------------------------------------------------
+	if legacyUpdate {
+		lu := LegacyUpdate{
+			Actions: i.AttributeUpdates,
+			Names:   i.ExpressionAttributeNames,
+			Values:  i.ExpressionAttributeValues,
+		}
+		if err := lu.Translate(); err != nil {
+			return nil, merr.BadRequest(merr.B_INVALID, "", fmt.Sprintf("error translating legacy AttributeUpdates: %s", err))
+		}
+		i.UpdateExpression = lu.UpdateExpression
 	}
-	i.Update, err = NewUpdate(i.UpdateExpression, lu, i, pk, sk)
+
+	i.Update, err = NewUpdate(i.UpdateExpression, i, pk, sk)
 	if err != nil {
 		return nil, merr.ErrExpr{Type: expr.UPDATE, Err: err}
 	}
-	if i.Update != nil && i.Update.Legacy {
+	if i.Update != nil && legacyUpdate {
 		m = append(m, metrics.LegacyExprUpdate)
+		i.AttributeUpdates = nil
+	}
+
+	// DDB doesn't allow empty maps for names or values
+	if len(i.ExpressionAttributeNames) == 0 {
+		i.ExpressionAttributeNames = nil
+	}
+	if len(i.ExpressionAttributeValues) == 0 {
+		i.ExpressionAttributeValues = nil
 	}
 
 	// PK is used by SQL methods for LockRow
@@ -287,6 +340,8 @@ func NewBatchWriteItemOutput(v *dynamodb.BatchWriteItemOutput) *BatchWriteItemOu
 	return i
 }
 
+// nilstr returns nil if s is empty, else returns s. DDB *string parameters
+// require nil not "".
 func nilstr(s *string) *string {
 	if *s == "" {
 		return nil

@@ -245,6 +245,46 @@ var (
 func (i *Select) ParseExpressions(idx *Index) ([]metrics.CounterType, merr.Error) {
 	m := make([]metrics.CounterType, 0, 3)
 
+	// Legacy params can't be mixed with expression params except
+	// KeyConditions, which only can't be mixed with KeyConditionExpression
+	legacyKeyCond := len(i.KeyConditions) > 0
+	legacyFilter := len(i.ScanFilter) > 0 || len(i.QueryFilter) > 0
+	legacy := legacyFilter || len(i.AttributesToGet) > 0 || i.ConditionalOperator != ""
+	keyExpr := i.KeyConditionExpression != ""
+	filterExpr := i.FilterExpression != ""
+	projExpr := i.ProjectionExpression != nil && *i.ProjectionExpression != ""
+	if legacyKeyCond && keyExpr {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "KeyConditionExpression cannot be used with KeyConditions")
+	}
+	if legacy {
+		if keyExpr {
+			return nil, merr.BadRequest(merr.B_INVALID, "", "KeyConditionExpression cannot be used with QueryFilter, ScanFilter, AttributesToGet, or ConditionalOperator")
+		}
+		if filterExpr {
+			return nil, merr.BadRequest(merr.B_INVALID, "", "FilterExpression cannot be used with QueryFilter, ScanFilter, AttributesToGet, or ConditionalOperator")
+		}
+		if projExpr {
+			return nil, merr.BadRequest(merr.B_INVALID, "", "ProjectionExpression cannot be used with QueryFilter, ScanFilter, AttributesToGet, or ConditionalOperator")
+		}
+	}
+	noExpr := !keyExpr && !filterExpr && !projExpr
+	if (legacy || legacyKeyCond) && noExpr && len(i.ExpressionAttributeNames) > 0 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ExpressionAttributeNames can only be used with expressions")
+	}
+	if (legacy || legacyKeyCond) && noExpr && len(i.ExpressionAttributeValues) > 0 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ExpressionAttributeValues can only be used with expressions")
+	}
+
+	// A legacy filter needs at least 2 expected conditions, else CondOperator
+	// shouldn't be set
+	filterLen := len(i.QueryFilter)
+	if i.Scan {
+		filterLen = len(i.ScanFilter)
+	}
+	if i.ConditionalOperator != "" && filterLen < 2 {
+		return nil, merr.BadRequest(merr.B_INVALID, "", "ConditionalOperator requires two or more QueryFilter or ScanFilter")
+	}
+
 	// Projection
 	p, lt, err := NewProjection(i.ProjectionExpression, i.AttributesToGet, i)
 	if err != nil {
@@ -261,34 +301,63 @@ func (i *Select) ParseExpressions(idx *Index) ([]metrics.CounterType, merr.Error
 		}
 	}
 
-	// Key condition (Query)
-	lc := LegacyCond{
-		Expected:     i.KeyConditions,
-		CondOp:       "AND", // must be for key expr
-		AttribNames:  i.ExpressionAttributeNames,
-		AttribValues: i.ExpressionAttributeValues,
+	if legacyKeyCond || legacyFilter {
+		if i.ExpressionAttributeNames == nil {
+			i.ExpressionAttributeNames = map[string]string{}
+		}
+		if i.ExpressionAttributeValues == nil {
+			i.ExpressionAttributeValues = Item{}
+		}
 	}
-	i.KeyCond, err = NewKeyCondition(i.KeyConditionExpression, idx, lc, i)
+
+	// Key condition (Query)
+	lcKey := LegacyCond{
+		Expected: i.KeyConditions,
+		Prefix:   "lk",  // don't clobber filter
+		CondOp:   "AND", // must be for key expr
+		Names:    i.ExpressionAttributeNames,
+		Values:   i.ExpressionAttributeValues,
+	}
+	i.KeyCond, err = NewKeyCondition(i.KeyConditionExpression, idx, &lcKey, i)
 	if err != nil {
 		return nil, &merr.ErrExpr{Type: expr.KEY, Err: err}
 	}
 	if i.KeyCond != nil && i.KeyCond.Legacy {
 		m = append(m, metrics.LegacyExprKey)
+		i.KeyConditionExpression = lcKey.ConditionExpression
+		i.KeyConditions = nil
 	}
 
 	// Filter
-	lc.CondOp = i.ConditionalOperator
-	if i.Scan {
-		lc.Expected = i.ScanFilter
-	} else {
-		lc.Expected = i.QueryFilter
+	lcFilter := LegacyCond{
+		Prefix: "lf", // don't clobber key cond
+		CondOp: i.ConditionalOperator,
+		Names:  i.ExpressionAttributeNames,
+		Values: i.ExpressionAttributeValues,
 	}
-	i.Filter, err = NewFilter(i.FilterExpression, lc, i)
+	if i.Scan {
+		lcFilter.Expected = i.ScanFilter
+	} else {
+		lcFilter.Expected = i.QueryFilter
+	}
+	i.Filter, err = NewFilter(i.FilterExpression, &lcFilter, i)
 	if err != nil {
 		return nil, &merr.ErrExpr{Type: expr.FILTER, Err: err}
 	}
 	if i.Filter != nil && i.Filter.Legacy {
 		m = append(m, metrics.LegacyExprFilter)
+		i.FilterExpression = lcFilter.ConditionExpression
+		i.QueryFilter = nil
+		i.ScanFilter = nil
+		i.ConditionalOperator = ""
+	}
+
+	// DDB doesn't allow empty maps for names or values
+	if len(i.ExpressionAttributeNames) == 0 {
+		i.ExpressionAttributeNames = nil
+	}
+	if len(i.ExpressionAttributeValues) == 0 {
+		i.ExpressionAttributeValues = nil
 	}
 
 	// ----------------------------------------------------------------------

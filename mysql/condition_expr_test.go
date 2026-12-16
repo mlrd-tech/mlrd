@@ -38,7 +38,7 @@ var numberFormat = mysql.DefaultNumberFormat
 func runExpr(t *testing.T, tests []exprTest) {
 	t.Helper()
 	for _, tc := range tests {
-		e, err := ddb.NewCondition(tc.e, ddb.LegacyCond{}, tc.nv, test.AlbumsPk.PkName, test.AlbumsPk.SkName)
+		e, err := ddb.NewCondition(tc.e, nil, tc.nv, test.AlbumsPk.PkName, test.AlbumsPk.SkName)
 		if err != nil {
 			t.Fatal(tc.e, err)
 		}
