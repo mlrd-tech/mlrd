@@ -80,7 +80,7 @@ const (
 	ne = `attribute_not_exists`
 )
 
-func NewCondition(estr string, lc LegacyCond, nv NameValue, pk, sk string) (*Condition, error) {
+func NewCondition(estr string, lc *LegacyCond, nv NameValue, pk, sk string) (*Condition, error) {
 	// This can be TRUE:
 	//   attribute_exists(pk) OR na <> :zero
 	// Problem is second condition: it's true on a non-existent item because
@@ -134,25 +134,11 @@ func NewCondition(estr string, lc LegacyCond, nv NameValue, pk, sk string) (*Con
 	return cond, nil
 }
 
-func NewUpdate(estr string, lu LegacyUpdate, nv NameValue, pk, sk string) (*Expr, error) {
-	if estr == "" && len(lu.Actions) == 0 {
+func NewUpdate(estr string, nv NameValue, pk, sk string) (*Expr, error) {
+	if estr == "" {
 		return nil, nil
 	}
-	if estr != "" && len(lu.Actions) > 0 {
-		return nil, errors.New("expression and legacy parameters are mutually exclusive; use only expression")
-	}
-
-	e := &Expr{}
-	if estr != "" {
-		e.Expr = estr
-	} else {
-		e.Legacy = true
-		s, err := lu.Translate()
-		if err != nil {
-			return nil, fmt.Errorf("legacy translation error: %v", err)
-		}
-		e.Expr = s
-	}
+	e := &Expr{Expr: estr}
 
 	// Two 2 of 4 validations while parsing the update expr tokens.
 	var prev expr.Token
@@ -251,7 +237,7 @@ func NewProjection(p *string, attribs []string, nv NameValue) (*Projection, *Leg
 	return &Projection{Expr: e}, lt, nil
 }
 
-func NewKeyCondition(estr string, idx *Index, lc LegacyCond, nv NameValue) (*Expr, error) {
+func NewKeyCondition(estr string, idx *Index, lc *LegacyCond, nv NameValue) (*Expr, error) {
 	skip := 0
 	valid := func(t expr.Token) error {
 		if skip > 0 {
@@ -410,18 +396,18 @@ func validateKeyCond(e *Expr, nv NameValue, idx *Index) error {
 	return nil // valid
 }
 
-func NewFilter(expr string, lc LegacyCond, nv NameValue) (*Expr, error) {
+func NewFilter(expr string, lc *LegacyCond, nv NameValue) (*Expr, error) {
 	return newCond(expr, lc, nv, nil)
 }
 
 type validateFunc func(t expr.Token) error
 
 // newCond initializes condition, key condition, and filter expressions.
-func newCond(expr string, lc LegacyCond, nv NameValue, valid validateFunc) (*Expr, error) {
-	if expr == "" && len(lc.Expected) == 0 {
+func newCond(expr string, lc *LegacyCond, nv NameValue, valid validateFunc) (*Expr, error) {
+	if expr == "" && (lc == nil || len(lc.Expected) == 0) {
 		return nil, nil
 	}
-	if expr != "" && len(lc.Expected) > 0 {
+	if expr != "" && lc != nil && len(lc.Expected) > 0 {
 		return nil, errors.New("expression and legacy parameters are mutually exclusive; use only expression")
 	}
 
@@ -430,11 +416,11 @@ func newCond(expr string, lc LegacyCond, nv NameValue, valid validateFunc) (*Exp
 		e.Expr = expr
 	} else {
 		e.Legacy = true
-		s, err := lc.Translate()
+		err := lc.Translate()
 		if err != nil {
 			return nil, fmt.Errorf("legacy translation error: %v", err)
 		}
-		e.Expr = s
+		e.Expr = lc.ConditionExpression
 	}
 	return e.parse(nv, false, valid)
 }

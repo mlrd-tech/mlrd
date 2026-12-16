@@ -564,7 +564,7 @@ func (cond *conditionExpr) between(args []expr.Token) error {
 		low := cond.nv.Value(ops[1])
 		high := cond.nv.Value(ops[2])
 		if low.Gt(high) {
-			return fmt.Errorf("lower bounds must be >= upper bounds")
+			return fmt.Errorf("lower bounds must be <= upper bounds")
 		}
 	}
 

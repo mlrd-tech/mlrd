@@ -309,7 +309,7 @@ func Test_RowCond(t *testing.T) {
 	}
 
 	for _, tc := range testCases {
-		cond, err := ddb.NewCondition(tc.e, ddb.LegacyCond{}, nv, "pk", "sk")
+		cond, err := ddb.NewCondition(tc.e, nil, nv, "pk", "sk")
 		if err != nil {
 			t.Fatalf("[%s] %s", tc.e, err)
 		}
@@ -336,7 +336,7 @@ func Test_JSON_Quoting_Escaping(t *testing.T) {
 	}
 	for _, s := range test.PathNameEscape {
 		attribs["#a"] = s[0]
-		e, err := ddb.NewCondition("#a = :v", ddb.LegacyCond{}, nv, "", "")
+		e, err := ddb.NewCondition("#a = :v", nil, nv, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -389,7 +389,7 @@ func Test_KeyCond(t *testing.T) {
 			"pk=:v AND sk BETWEEN #a AND #b",
 		}
 		for _, test := range tests {
-			e, err := ddb.NewKeyCondition(test, idx, ddb.LegacyCond{}, nvKey)
+			e, err := ddb.NewKeyCondition(test, idx, nil, nvKey)
 			if err != nil {
 				t.Error(test, "error:", err)
 			}
@@ -423,7 +423,7 @@ func Test_KeyCond(t *testing.T) {
 			"pk = :v and sk = :v",          // wrong sk value type
 		}
 		for _, test := range tests {
-			e, err := ddb.NewKeyCondition(test, idx, ddb.LegacyCond{}, nvKey)
+			e, err := ddb.NewKeyCondition(test, idx, nil, nvKey)
 			if err == nil {
 				t.Error(test, "no error, expected one")
 			}
@@ -442,7 +442,6 @@ func Test_UpdateExpr_Valid(t *testing.T) {
 		t.Run(s, func(t *testing.T) {
 			_, err := ddb.NewUpdate(
 				s,
-				ddb.LegacyUpdate{},
 				nv,
 				test.AlbumsPk.PkName,
 				test.AlbumsPk.SkName,
@@ -474,7 +473,6 @@ func Test_UpdateExpr_Invalid(t *testing.T) {
 		t.Run(s, func(t *testing.T) {
 			_, err := ddb.NewUpdate(
 				s,
-				ddb.LegacyUpdate{},
 				nv,
 				test.AlbumsPk.PkName,
 				test.AlbumsPk.SkName,

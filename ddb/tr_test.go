@@ -16,33 +16,33 @@ import (
 
 func TestTranslateLegacyCond(t *testing.T) {
 	testcases := []struct {
-		ex     map[string]ddb.Expected
+		in     map[string]ddb.Expected
 		condOp string
-		// expect:
-		names  map[string]string
-		vals   ddb.Item
-		output string
+		out    ddb.LegacyCond
 	}{
 		{
-			ex: map[string]ddb.Expected{
+			in: map[string]ddb.Expected{
 				"foo": {
 					Exists: aws.Bool(false),
 				},
 			},
-			output: "attribute_not_exists(foo)",
+			out: ddb.LegacyCond{
+				ConditionExpression: "attribute_not_exists(foo)",
+			},
 		},
 		{
-			ex: map[string]ddb.Expected{
+			in: map[string]ddb.Expected{
 				"foo": {
 					Value: ddb.Value{ddb.S, "bar"},
 				},
 			},
-			names:  map[string]string{},
-			vals:   ddb.Item{":val1": {ddb.S, "bar"}},
-			output: "foo = :val1",
+			out: ddb.LegacyCond{
+				ConditionExpression: "foo = :lc1",
+				Values:              ddb.Item{":lc1": {ddb.S, "bar"}},
+			},
 		},
 		{
-			ex: map[string]ddb.Expected{
+			in: map[string]ddb.Expected{
 				"foo": {
 					ComparisonOperator: "LT",
 					AttributeValueList: []ddb.Value{
@@ -50,12 +50,13 @@ func TestTranslateLegacyCond(t *testing.T) {
 					},
 				},
 			},
-			names:  map[string]string{},
-			vals:   ddb.Item{":val1": {ddb.N, "100.25"}},
-			output: "foo < :val1",
+			out: ddb.LegacyCond{
+				ConditionExpression: "foo < :lc1",
+				Values:              ddb.Item{":lc1": {ddb.N, "100.25"}},
+			},
 		},
 		{
-			ex: map[string]ddb.Expected{
+			in: map[string]ddb.Expected{
 				"foo": {
 					ComparisonOperator: "BETWEEN",
 					AttributeValueList: []ddb.Value{
@@ -64,15 +65,16 @@ func TestTranslateLegacyCond(t *testing.T) {
 					},
 				},
 			},
-			names: map[string]string{},
-			vals: ddb.Item{
-				":val1": {ddb.N, "0"},
-				":val2": {ddb.N, "99"},
+			out: ddb.LegacyCond{
+				ConditionExpression: "foo between :lc1 and :lc2",
+				Values: ddb.Item{
+					":lc1": {ddb.N, "0"},
+					":lc2": {ddb.N, "99"},
+				},
 			},
-			output: "foo between :val1 and :val2",
 		},
 		{
-			ex: map[string]ddb.Expected{
+			in: map[string]ddb.Expected{
 				"foo": {
 					ComparisonOperator: "IN",
 					AttributeValueList: []ddb.Value{
@@ -82,41 +84,27 @@ func TestTranslateLegacyCond(t *testing.T) {
 					},
 				},
 			},
-			names: map[string]string{},
-			vals: ddb.Item{
-				":val1": {ddb.S, "a"},
-				":val2": {ddb.S, "b"},
-				":val3": {ddb.S, "c"},
+			out: ddb.LegacyCond{
+				ConditionExpression: "foo in (:lc1, :lc2, :lc3)",
+				Values: ddb.Item{
+					":lc1": {ddb.S, "a"},
+					":lc2": {ddb.S, "b"},
+					":lc3": {ddb.S, "c"},
+				},
 			},
-			output: "foo in (:val1, :val2, :val3)",
 		},
 	}
+	d := deep.Testing(t)
 	for _, tc := range testcases {
-		names := map[string]string{}
-		vals := ddb.Item{}
-		lc := ddb.LegacyCond{
-			Expected:     tc.ex,
-			CondOp:       tc.condOp,
-			AttribNames:  names,
-			AttribValues: vals,
-		}
-		got, err := lc.Translate()
-		if err != nil {
-			t.Error(err)
-		}
-		if got != tc.output {
-			t.Errorf("got '%s', expected '%s'", got, tc.output)
-		}
-		if tc.names != nil {
-			if diff := deep.Equal(names, tc.names); diff != nil {
-				t.Error(diff)
+		t.Run(tc.out.ConditionExpression, func(t *testing.T) {
+			lc := ddb.LegacyCond{
+				Expected: tc.in,
+				CondOp:   tc.condOp,
 			}
-		}
-		if tc.vals != nil {
-			if diff := deep.Equal(vals, tc.vals); diff != nil {
-				t.Error(diff)
-			}
-		}
+			err := lc.Translate()
+			test.Nil(t, err)
+			d.Equal(lc, tc.out)
+		})
 	}
 }
 
@@ -145,12 +133,12 @@ func TestTranslateLegacyCondError(t *testing.T) {
 		names := map[string]string{}
 		vals := ddb.Item{}
 		lc := ddb.LegacyCond{
-			Expected:     tc.ex,
-			CondOp:       tc.condOp,
-			AttribNames:  names,
-			AttribValues: vals,
+			Expected: tc.ex,
+			CondOp:   tc.condOp,
+			Names:    names,
+			Values:   vals,
 		}
-		_, err := lc.Translate()
+		err := lc.Translate()
 		if err == nil {
 			t.Errorf("%+v: no error, expected one", tc.ex)
 		}
@@ -160,97 +148,120 @@ func TestTranslateLegacyCondError(t *testing.T) {
 func TestTranslateLegacyUpdate(t *testing.T) {
 	testcases := []struct {
 		name string
-		lu   ddb.LegacyUpdate
-		// expect:
-		names  map[string]string
-		vals   ddb.Item
-		output string
+		in   ddb.LegacyUpdate
+		out  ddb.LegacyUpdate
 	}{
 		{
 			name: "simple put",
-			lu: ddb.LegacyUpdate{
+			in: ddb.LegacyUpdate{
 				Actions: map[string]ddb.LegacyUpdateAction{
 					"a1": {Action: "PUT", Value: ddb.Value{ddb.S, "foo"}},
 				},
-				AttribNames:  map[string]string{}, // ExpressionAttributeNames
-				AttribValues: ddb.Item{},          // ExpressionAttributeValues
 			},
-			// expect:
-			names: map[string]string{}, // ------ Names ^
-			vals: ddb.Item{ // ------------------ Values ^
-				":lv1": {ddb.S, "foo"},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "SET a1=:lu1 ", // trailing space is literal
+				Values: ddb.Item{
+					":lu1": {ddb.S, "foo"},
+				},
 			},
-			output: "SET a1 = :lv1",
 		},
 		{
+			name: "double put",
+			in: ddb.LegacyUpdate{
+				Actions: map[string]ddb.LegacyUpdateAction{
+					"a1": {Action: "PUT", Value: ddb.Value{ddb.S, "foo"}},
+					"a2": {Action: "PUT", Value: ddb.Value{ddb.S, "bar"}},
+				},
+			},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "SET a1=:lu1, a2=:lu2 ",
+				Values: ddb.Item{
+					":lu1": {ddb.S, "foo"},
+					":lu2": {ddb.S, "bar"},
+				},
+			},
+		},
+		{
+			name: "alias name",
+			in: ddb.LegacyUpdate{
+				Actions: map[string]ddb.LegacyUpdateAction{
+					"Year": {Action: "PUT", Value: ddb.Value{ddb.N, "2012"}},
+				},
+			},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "SET #lu1=:lu1 ",
+				Names:            test.Alias("#lu1", "Year"),
+				Values:           ddb.Item{":lu1": {ddb.N, "2012"}},
+			},
+		},
+
+		{
 			name: "add",
-			lu: ddb.LegacyUpdate{
+			in: ddb.LegacyUpdate{
 				Actions: map[string]ddb.LegacyUpdateAction{
 					"a2": {Action: "ADD", Value: ddb.Value{ddb.N, "3"}},
 				},
-				AttribNames:  map[string]string{},
-				AttribValues: ddb.Item{},
 			},
-			// expect:
-			names: map[string]string{},
-			vals: ddb.Item{
-				":lv1": {ddb.N, "3"},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "ADD a2 :lu1 ",
+				Values: ddb.Item{
+					":lu1": {ddb.N, "3"},
+				},
 			},
-			output: "ADD a2 :lv1",
 		},
 		{
 			// DELETE no value = remove the attribute
-			name: "delete",
-			lu: ddb.LegacyUpdate{
+			name: "delete attrib",
+			in: ddb.LegacyUpdate{
 				Actions: map[string]ddb.LegacyUpdateAction{
 					"a3": {Action: "DELETE"},
 				},
-				AttribNames:  map[string]string{},
-				AttribValues: ddb.Item{},
 			},
-			// expect:
-			names:  map[string]string{},
-			vals:   ddb.Item{},
-			output: "REMOVE a3",
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "REMOVE a3",
+			},
 		},
 		{
 			// DELETE with value = delete value from attribute (set)
-			name: "delete",
-			lu: ddb.LegacyUpdate{
+			name: "delete set value",
+			in: ddb.LegacyUpdate{
 				Actions: map[string]ddb.LegacyUpdateAction{
 					"a4": {Action: "DELETE", Value: ddb.Value{ddb.SS, []string{"a"}}},
 				},
-				AttribNames:  map[string]string{},
-				AttribValues: ddb.Item{},
 			},
-			// expect:
-			names: map[string]string{},
-			vals: ddb.Item{
-				":lv1": {ddb.SS, []string{"a"}},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "DELETE a4 :lu1 ",
+				Values: ddb.Item{
+					":lu1": {ddb.SS, []string{"a"}},
+				},
 			},
-			output: "DELETE a4 :lv1",
+		},
+		{
+			name: "all four",
+			in: ddb.LegacyUpdate{
+				Actions: map[string]ddb.LegacyUpdateAction{
+					"a1": {Action: "PUT", Value: ddb.Value{ddb.N, "1"}},
+					"a2": {Action: "ADD", Value: ddb.Value{ddb.N, "2"}},
+					"a3": {Action: "DELETE", Value: ddb.Value{ddb.N, "3"}},
+					"a4": {Action: "DELETE"}, // remove attrib
+				},
+			},
+			out: ddb.LegacyUpdate{
+				UpdateExpression: "SET a1=:lu1 ADD a2 :lu2 DELETE a3 :lu3 REMOVE a4",
+				Values: ddb.Item{
+					":lu1": {ddb.N, "1"},
+					":lu2": {ddb.N, "2"},
+					":lu3": {ddb.N, "3"},
+				},
+			},
 		},
 	}
-
+	d := deep.Testing(t)
 	for _, tc := range testcases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := tc.lu.Translate()
-			if err != nil {
-				t.Error(err)
-			}
-			if got != tc.output {
-				t.Errorf("got '%s', expected '%s'", got, tc.output)
-			}
-			if tc.names != nil {
-				if diff := deep.Equal(tc.lu.AttribNames, tc.names); diff != nil {
-					t.Error(diff)
-				}
-			}
-			if tc.vals != nil {
-				if diff := deep.Equal(tc.lu.AttribValues, tc.vals); diff != nil {
-					t.Error(diff)
-				}
-			}
+			err := tc.in.Translate()
+			test.Nil(t, err)
+			d.Equal(tc.in, tc.out)
 		})
 	}
 }
