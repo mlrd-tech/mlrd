@@ -14,7 +14,6 @@ import (
 	"github.com/mlrd-tech/mlrd/expr"
 	"github.com/mlrd-tech/mlrd/heartbeat"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 type MockAliases struct {
@@ -43,7 +42,7 @@ type HeartbeatKeeper struct {
 	StopFunc     func(context.Context) error
 	RankFunc     func() (r int, n int)
 	AllReadyFunc func(ctx context.Context, step byte) error
-	TableFunc    func() string
+	TableFunc    func() (string, string)
 }
 
 var _ heartbeat.Keeper = HeartbeatKeeper{}
@@ -84,7 +83,7 @@ func (m HeartbeatKeeper) AllReady(ctx context.Context, step byte) error {
 	return m.Keeper.AllReady(ctx, step)
 }
 
-func (m HeartbeatKeeper) Table() string {
+func (m HeartbeatKeeper) Table() (string, string) {
 	if m.TableFunc != nil {
 		return m.TableFunc()
 	}
@@ -94,25 +93,25 @@ func (m HeartbeatKeeper) Table() string {
 // --------------------------------------------------------------------------
 
 type HeartbeatStore struct {
-	Store         store.Heartbeat
-	InitFunc      func(context.Context, byte, bool) error
-	TableFunc     func() string
+	Store         db.HeartbeatStore
+	InitFunc      func(context.Context, byte, db.DDL) error
+	TableFunc     func() (string, string)
 	UpdateFunc    func(ctx context.Context, runStep, waitStep byte, readOnly bool) error
 	RemoveOneFunc func(ctx context.Context, mlrdId string) error
 	ReapDeadFunc  func(ctx context.Context, d time.Duration) (int, error)
-	AllFunc       func(context.Context) ([]store.HeartbeatRow, error)
+	AllFunc       func(context.Context) ([]db.HeartbeatRow, error)
 }
 
-var _ store.Heartbeat = HeartbeatStore{}
+var _ db.HeartbeatStore = HeartbeatStore{}
 
-func (m HeartbeatStore) Init(ctx context.Context, configStep byte, readOnly bool) error {
+func (m HeartbeatStore) Init(ctx context.Context, configStep byte, ddl db.DDL) error {
 	if m.InitFunc != nil {
-		return m.InitFunc(ctx, configStep, readOnly)
+		return m.InitFunc(ctx, configStep, ddl)
 	}
-	return m.Store.Init(ctx, configStep, readOnly)
+	return m.Store.Init(ctx, configStep, ddl)
 }
 
-func (m HeartbeatStore) Table() string {
+func (m HeartbeatStore) Table() (string, string) {
 	if m.TableFunc != nil {
 		return m.TableFunc()
 	}
@@ -140,7 +139,7 @@ func (m HeartbeatStore) ReapDead(ctx context.Context, d time.Duration) (int, err
 	return m.Store.ReapDead(ctx, d)
 }
 
-func (m HeartbeatStore) All(ctx context.Context) ([]store.HeartbeatRow, error) {
+func (m HeartbeatStore) All(ctx context.Context) ([]db.HeartbeatRow, error) {
 	if m.AllFunc != nil {
 		return m.AllFunc(ctx)
 	}
@@ -154,7 +153,7 @@ type MockShardLeaser struct {
 	LeaseFunc   func(context.Context, string, time.Duration) (db.ShardLease, error)
 	DoneFunc    func(db.ShardLease)
 	RefreshFunc func(context.Context) error
-	TableFunc   func() string
+	TableFunc   func() (string, string)
 }
 
 var _ db.ShardLeaser = MockShardLeaser{}
@@ -181,7 +180,7 @@ func (m MockShardLeaser) Refresh(ctx context.Context) error {
 	return m.L.Refresh(ctx)
 }
 
-func (m MockShardLeaser) Table() string {
+func (m MockShardLeaser) Table() (string, string) {
 	if m.TableFunc != nil {
 		return m.TableFunc()
 	}

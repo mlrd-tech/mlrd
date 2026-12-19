@@ -11,3 +11,5 @@ ddb:
 sql:
   password: "reset by test.Harness"
   type: "mysql"
+disable:
+  - "safe-password" # allow password literal for testing

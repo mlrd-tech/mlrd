@@ -51,12 +51,15 @@ func init() {
 			mlog.TEST.String(): "info",
 		},
 	}
-	mysqlNode := MySQLNode("")
+	mysqlNode := MySQLNode("") // table set by Harness
 	SysConfig.TableAdmin = &config.TableAdmin{
-		AWS: &maws.Account{
-			Profile: "local",
+		AWS: &config.AWSAdmin{
+			DDL: maws.Account{Profile: "ddb_local"},
 		},
-		SQL: &mysqlNode,
+		SQL: &config.SQLAdmin{
+			DDL:  mysqlNode,
+			Data: mysqlNode,
+		},
 	}
 
 	if err := SysConfig.Finalize(); err != nil {

@@ -6,7 +6,6 @@
 package api
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -44,7 +43,7 @@ type tableInfo struct {
 	tc       *config.Table
 	bg       *bg.JobRunner
 	reqNo    *atomic.Uint64
-	ctrl     db.Controller
+	ctrl     db.DDL
 	shutdown []func(context.Context) error
 }
 
@@ -99,10 +98,9 @@ type API struct {
 	// --
 	sysMetrics     *metrics.Recorder
 	srv            *http.Server
-	tblAdmin       db.TableAdmin
-	ddbAdmin       *dynamodb.Client
+	sqlDDL         db.DDL
+	ddbDDL         *dynamodb.Client
 	ctrlLock       *sync.Mutex
-	proxyURL       string
 	maxRequestSize int64
 }
 
@@ -112,7 +110,6 @@ var (
 	RequestNo      = new(atomic.Uint64)
 	data           = map[string]func(requestContext){}
 	ctrl           = map[string]func(requestContext){}
-	proxy          = map[string]func(http.ResponseWriter, *http.Request, io.Reader){}
 	DefaultTimeout = 10 * time.Second
 )
 
@@ -144,18 +141,16 @@ func (a *API) Start(initCheck bool) (chan string, error) {
 	if tblAdmin := a.sys.TableAdmin; tblAdmin != nil {
 		if tblAdmin.AWS != nil {
 			mlog.Debug(mlog.INIT, "", "ddb control client")
-			cc, url, err := ddb.NewCtrlClient(ctx, *tblAdmin.AWS)
+			cc, _, err := ddb.NewCtrlClient(ctx, tblAdmin.AWS.DDL)
 			if err != nil {
 				return nil, err
 			}
-			a.ddbAdmin = cc
-			a.proxyURL = url
+			a.ddbDDL = cc
 		}
 		if tblAdmin.SQL != nil {
 			mlog.Debug(mlog.INIT, "", "sql control client")
-			var err error
-			a.tblAdmin, err = mysql.NewTableAdmin(*tblAdmin.SQL)
-			if err != nil {
+			a.sqlDDL = mysql.NewDDL(tblAdmin.SQL.DDL)
+			if err := a.sqlDDL.Init(ctx); err != nil {
 				return nil, err
 			}
 		}
@@ -195,25 +190,21 @@ func (a *API) Start(initCheck bool) (chan string, error) {
 	// ----------------------------------------------------------------------
 	// HTTP server
 
-	// Single table
+	// Data plane
 	data["GetItem"] = a.getItem
 	data["PutItem"] = a.writeItem
 	data["UpdateItem"] = a.writeItem
 	data["DeleteItem"] = a.writeItem
 	data["Query"] = a.query
 	data["Scan"] = a.query
-	// Batch
 	data["BatchGetItem"] = a.batchGetItem
 	data["BatchWriteItem"] = a.batchWriteItem
-	// Control plane
+
+	// Control plane (table admin)
+	ctrl["CreateTable"] = a.createTable // only sql mode 5
+	ctrl["DeleteTable"] = a.deleteTable // only sql mode 5
 	ctrl["ListTables"] = a.listTables
 	ctrl["DescribeTable"] = a.describeTable
-	ctrl["DeleteTable"] = a.deleteTable
-	ctrl["CreateTable"] = a.createTable
-
-	for _, op := range notSupported {
-		proxy[op] = a.proxy
-	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", a.requestHandler)
@@ -349,26 +340,19 @@ func (a *API) requestHandler(w http.ResponseWriter, r *http.Request) {
 
 	target := r.Header.Get("X-Amz-Target") // DynamoDB_20120810.BatchGetItem
 	_, rc.op, _ = strings.Cut(target, ".")
-	if p := proxy[rc.op]; p != nil {
-		a.sysMetrics.Inc(metrics.SysReqFwd)
-		p(w, r, bytes.NewReader(rc.b))
-		return
-	}
 
-	ctrlOp := false
+	timeout := DefaultTimeout
 	f := data[rc.op]
 	if f == nil {
 		f = ctrl[rc.op]
-		if f == nil {
-			a.replyError(rc, merr.ErrNotImplemented{})
+		if f == nil { // not supported ctrl request
+			// Not data or supported control request; proxy to DDB based
+			// on table mode. If not supported, proxy returns HTTP 501.
+			a.sysMetrics.Inc(metrics.SysReqFwd)
+			a.proxy(rc, r)
 			return
 		}
-		ctrlOp = true
 		a.sysMetrics.Inc(metrics.SysReqCtrl)
-	}
-
-	timeout := DefaultTimeout
-	if ctrlOp {
 		if d, ok := a.sys.Timeout["control_request"]; ok {
 			timeout = d.D
 		}
@@ -377,6 +361,7 @@ func (a *API) requestHandler(w http.ResponseWriter, r *http.Request) {
 			timeout = d.D
 		}
 	}
+
 	var cancel context.CancelFunc
 	rc.ctx, cancel = context.WithTimeout(a.mctx, timeout)
 	defer cancel()

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/mlrd-tech/mlrd/config"
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/limit"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/migration"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 func (a *API) batchGetItem(rc requestContext) {
@@ -168,7 +168,7 @@ func (a *API) batchGetItem(rc requestContext) {
 
 func (a *API) batchGetItemSQL(ctx context.Context, input *ddb.BatchGetItemInput, res *ddb.BatchGetItemOutput) merr.Error {
 	// Use semaphore to execute SQL and dual writes in limited parallel
-	p := store.NewParallel(a.sys.Limit.Int(limit.BatchGetParallel))
+	p := db.NewParallel(a.sys.Limit.Int(limit.BatchGetParallel))
 
 	for tableName, batchItems := range input.RequestItems {
 		a.RLock()

@@ -20,6 +20,17 @@ First install the duck pond: Docker containers with MySQL, DynamoDB Local, and m
 - Checkout the [duck pond](https://github.com/mlrd-tech/duck-pond)
 - Run `podman compose up mysql dynamodb-local` for minimal testing
 
+Create AWS profile `ddb_local` (uses DDB Local in duck pond):
+
+```
+[ddb_local]
+aws_access_key_id = local
+aws_secret_access_key = local
+region = local
+endpoint_url = http://127.0.0.1:8000
+max_attempts = 1
+```
+
 Then in the `mlrd` repo root, run:
 
 `go test -p=1 ./...`

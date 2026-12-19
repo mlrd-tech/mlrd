@@ -14,6 +14,7 @@ import (
 	"github.com/mlrd-tech/mlrd/config"
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
+	"github.com/mlrd-tech/mlrd/ff"
 	"github.com/mlrd-tech/mlrd/heartbeat"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/migration"
@@ -113,6 +114,7 @@ func Test_TableConfig_Albums(t *testing.T) {
 					SQL: sqlConfig.Node,
 				},
 			},
+			Flags: ff.Set{"safe-password"},
 		},
 	}
 	if diff := deep.Equal(got, expect); diff != nil {
@@ -127,6 +129,23 @@ func Test_SysConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	sqlNode := db.Node{
+		Username:  db.DEFAULT_USER,
+		Password:  "test",
+		Db:        db.DEFAULT_DB,
+		TableName: "",
+		MaxConn:   db.DEFAULT_MAX_CONN,
+		MaxIdle:   db.DEFAULT_MAX_IDLE,
+		Type:      db.MYSQL,
+	}
+	admin := sqlNode
+	admin.Username = "ddl"
+	admin.Password = "${test1}"
+	data := sqlNode
+	data.Username = "data"
+	data.Password = "${test2}"
+
 	expect := &config.Sys{
 		API: config.API{
 			Addr: "10.0.0.1:8000",
@@ -148,7 +167,10 @@ func Test_SysConfig(t *testing.T) {
 			},
 		},
 		TableAdmin: &config.TableAdmin{
-			ConfigDir: "test/",
+			SQL: &config.SQLAdmin{
+				DDL:  admin,
+				Data: data,
+			},
 		},
 		Timeout: map[string]util.Duration{
 			"http_read":       {S: "10s", D: 10 * time.Second},
@@ -160,5 +182,49 @@ func Test_SysConfig(t *testing.T) {
 	if diff := deep.Equal(got, expect); diff != nil {
 		test.Dump(t, "", got)
 		t.Error(diff)
+	}
+}
+
+func TestTableAdmin_ConfigDirPerms(t *testing.T) { // @AI [dn]
+	finalize := func(dir string) error {
+		c := config.TableAdmin{
+			AWS:       &config.AWSAdmin{},
+			ConfigDir: dir,
+		}
+		return c.Finalize()
+	}
+
+	dir := t.TempDir()
+	for perm, ok := range map[os.FileMode]bool{
+		0o700: true,
+		0o710: false, // group access
+		0o720: false, // group writable
+		0o701: false, // other access
+		0o755: false,
+		0o777: false,
+	} {
+		if err := os.Chmod(dir, perm); err != nil {
+			t.Fatal(err)
+		}
+		if err := finalize(dir); (err == nil) != ok {
+			t.Errorf("%04o: got err %v, expected ok=%t", perm, err, ok)
+		}
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := finalize(file); err == nil {
+		t.Error("no error when config_dir is a file")
+	}
+	if err := finalize(filepath.Join(dir, "missing")); err == nil {
+		t.Error("no error when config_dir does not exist")
+	}
+	if err := finalize(""); err != nil {
+		t.Errorf("config_dir not set: %s", err)
 	}
 }

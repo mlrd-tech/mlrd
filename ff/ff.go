@@ -13,6 +13,7 @@ import (
 const (
 	SQL_CHECK_TABLE          = `sql-check-table`
 	SQL_CREATE_TABLE         = `sql-create-table`
+	SQL_CHECK_INDEXES        = `sql-check-indexes`
 	SQL_CREATE_INDEXES       = `sql-create-indexes`
 	SQL_INDEX_VISIBLE_WARN   = "sql-index-visible-warning"
 	SQL_INDEX_INVISIBLE_WARN = "sql-index-invisible-warning"
@@ -21,10 +22,12 @@ const (
 	DDB_AUTO_TABLE           = "ddb-auto-table"
 	MYSQL_TLS                = "mysql-tls"
 	SAFE_LOGGING             = "safe-logging"
+	SAFE_PASSWORD            = "safe-password"
 )
 
 var flags = map[string]bool{
 	SQL_CHECK_TABLE:          true,
+	SQL_CHECK_INDEXES:        true,
 	SQL_CREATE_TABLE:         true,
 	SQL_CREATE_INDEXES:       true,
 	SQL_INDEX_VISIBLE_WARN:   true,
@@ -34,6 +37,7 @@ var flags = map[string]bool{
 	DDB_AUTO_TABLE:           true,
 	MYSQL_TLS:                true,
 	SAFE_LOGGING:             true,
+	SAFE_PASSWORD:            true,
 }
 
 type Set []string

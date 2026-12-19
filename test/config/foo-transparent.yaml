@@ -2,3 +2,5 @@ ddb:
   table_name: foo
   primary_key:
     partition_key: "S,foo"
+disable:
+  - "safe-password" # allow password literal for testing

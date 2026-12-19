@@ -7,8 +7,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/test"
 	"github.com/mlrd-tech/mlrd/test/dataset"
 	d "github.com/mlrd-tech/mlrd/test/dataset"
@@ -36,7 +36,7 @@ func TestMySQL_WriteMany(t *testing.T) {
 		{Put: &ddb.BatchWriteItem{Item: allAlbums[2].Item}},
 	}
 
-	redo, err := s.WriteMany(context.TODO(), writes, store.NewParallel(1))
+	redo, err := s.WriteMany(context.TODO(), writes, db.NewParallel(1))
 	if err != nil {
 		t.Error(err)
 	}
@@ -54,7 +54,7 @@ func TestMySQL_WriteMany(t *testing.T) {
 		{Delete: &ddb.BatchWriteItem{Key: d.Albums1.Key(allAlbums[1])}},
 	}
 
-	redo, err = s.WriteMany(context.TODO(), writes, store.NewParallel(1))
+	redo, err = s.WriteMany(context.TODO(), writes, db.NewParallel(1))
 	if err != nil {
 		t.Error(err)
 	}

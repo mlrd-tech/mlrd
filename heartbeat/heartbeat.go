@@ -1,7 +1,7 @@
 // Copyright 2026 17468296 Canada Inc., DBA mlrd.tech
 // SPDX-License-Identifier: Apache-2.0
 
-// Package heartbeat provides an SQL table-backed fleet heartbeat store.
+// Package heartbeat provides an SQL table-backed fleet heartbeat db.
 // mlrd heartbeats are primarily used during migration to ensure the fleet
 // moves together during migration steps. Keeper is the primary interface.
 package heartbeat
@@ -16,7 +16,6 @@ import (
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ff"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/util"
 )
 
@@ -73,12 +72,12 @@ type Keeper interface {
 	Stop(context.Context) error
 	Rank() (r int, n int)
 	AllReady(ctx context.Context, step byte) error
-	Table() string
+	Table() (string, string)
 }
 
 type hb struct {
 	tableName  string
-	store      store.Heartbeat
+	store      db.HeartbeatStore
 	hbChan     chan struct{}
 	alive      time.Duration
 	dead       time.Duration
@@ -91,7 +90,7 @@ type hb struct {
 
 var _ Keeper = &hb{}
 
-func NewKeeper(tableName string, cfg Config, store store.Heartbeat) *hb {
+func NewKeeper(tableName string, cfg Config, store db.HeartbeatStore) *hb {
 	return &hb{
 		tableName: tableName,
 		alive:     cfg.Alive.D,
@@ -102,17 +101,11 @@ func NewKeeper(tableName string, cfg Config, store store.Heartbeat) *hb {
 	}
 }
 
-func (k *hb) Table() string { return k.store.Table() }
+func (k *hb) Table() (string, string) { return k.store.Table() }
 
 func (k *hb) Init(ctx context.Context, stateFunc func() State, onlineFunc func(bool)) error {
 	k.state = stateFunc
 	k.onlineFunc = onlineFunc
-
-	s := k.state()
-	if err := k.store.Init(ctx, s.ConfigStep, s.ReadOnly); err != nil {
-		return err
-	}
-
 	k.online = true
 	k.onlineFunc(k.online)
 	return nil
@@ -161,7 +154,7 @@ func (k *hb) update() {
 						mlog.Warn(mlog.MIGRATION, k.tableName, "heartbeat rank: %s", err)
 						continue
 					}
-					sort.Sort(store.HeartbeatById(all))
+					sort.Sort(db.HeartbeatById(all))
 					k.count = len(all)
 					k.rank = 0
 					for r := range all {

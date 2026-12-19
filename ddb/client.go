@@ -31,7 +31,10 @@ func NewCtrlClient(ctx context.Context, acct maws.Account) (*dynamodb.Client, st
 	}
 	c := dynamodb.NewFromConfig(awscfg)
 
-	endpoint, err := c.Options().EndpointResolverV2.ResolveEndpoint(ctx, dynamodb.EndpointParameters{Region: &awscfg.Region})
+	endpoint, err := c.Options().EndpointResolverV2.ResolveEndpoint(ctx, dynamodb.EndpointParameters{
+		Region:   &awscfg.Region,
+		Endpoint: c.Options().BaseEndpoint, // custom endpoint, if any
+	})
 	if err != nil {
 		return nil, "", err
 	}
@@ -84,6 +87,7 @@ type Client struct {
 	tm  *metrics.Recorder
 	c   *dynamodb.Client
 	h   *http.Client
+	URL string
 }
 
 func NewClient(tbl *Table, tm *metrics.Recorder) *Client {
@@ -92,6 +96,10 @@ func NewClient(tbl *Table, tm *metrics.Recorder) *Client {
 		tm:  tm,
 		h:   &http.Client{},
 	}
+}
+
+func (c *Client) DDB() *dynamodb.Client {
+	return c.c
 }
 
 func (c *Client) Init(ctx context.Context, acct maws.Account, autoTable bool) error {
@@ -104,6 +112,17 @@ func (c *Client) Init(ctx context.Context, acct maws.Account, autoTable bool) er
 
 	// Create client and DescribeTable to verify the AWS config
 	c.c = dynamodb.NewFromConfig(awscfg)
+
+	// Set DDB URL to proxy reqeusts
+	endpoint, err := c.c.Options().EndpointResolverV2.ResolveEndpoint(ctx, dynamodb.EndpointParameters{
+		Region:   &awscfg.Region,
+		Endpoint: c.c.Options().BaseEndpoint, // custom endpoint, if any
+	})
+	if err != nil {
+		return err
+	}
+	c.URL = endpoint.URI.String()
+
 	input := &dynamodb.DescribeTableInput{
 		TableName: &c.tbl.TableName,
 	}

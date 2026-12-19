@@ -5,7 +5,7 @@
 // The conceptual stack is: sql.DB -> mlrd/db -> mlrd/store. SQL is the main
 // interface that defines what a lower-level data store (MySQL, Postgres, etc.)
 // must satisfy to serve data request.
-package store
+package db
 
 import (
 	"context"
@@ -37,8 +37,17 @@ type ResultSet struct {
 	TransactWriteItems	WriteAll
 */
 
-type SQL interface {
-	Init(context.Context) error
+type DataStore interface {
+	Init(context.Context, DDL) error
+
+	// Table returns the fully-qualified, quoted, and escape table name
+	// and CREATE TABLE definition. The former is for tests to drop temp
+	// test tables. The latter is for mlrd --tables.
+	Table() (string, string)
+
+	// AlterIndex adds (true) or removes (false) an index and its columns
+	// using the DDL.
+	AlterIndex(bool, *ddb.Index, DDL) error
 
 	GetOne(context.Context, *ddb.GetItemInput) (ddb.Item, merr.Error)
 	Select(context.Context, *ddb.Select) (ResultSet, merr.Error)
@@ -62,7 +71,7 @@ type SQL interface {
 	// WriteMany writes a batch of items in parallel and, on success, returns
 	// items not written. This return value is mutually exclusive with the
 	// error. Therefore, on error, items not written is invalid (should be nil)
-	// and caller should redo the whole batch. If the context expires, the store
+	// and caller should redo the whole batch. If the context expires the store
 	// can either return items not written, or return the context error.
 	//
 	// The store must use Parallel to limit in-flight queries; however, the
@@ -134,9 +143,9 @@ func (r *Slice[T]) Slice() []T {
 
 // Heartbeat stores heartbeat rows. It's used by the heartbeat.Keeper singleton
 // mostly for migrations during which the fleet needs to roll in unison.
-type Heartbeat interface {
-	Init(ctx context.Context, configStep byte, readOnly bool) error
-	Table() string
+type HeartbeatStore interface {
+	Init(ctx context.Context, configStep byte, ddl DDL) error
+	Table() (string, string)
 	Update(ctx context.Context, runStep, waitStep byte, readOnly bool) error
 	RemoveOne(ctx context.Context, mlrdId string) error
 	ReapDead(ctx context.Context, d time.Duration) (int, error)
@@ -161,13 +170,13 @@ func (a HeartbeatById) Less(i, j int) bool { return a[i].Id < a[j].Id }
 
 // --------------------------------------------------------------------------
 
-// ShardLease stores a list of database shards and grants exclusive leases to
+// ShardLeaseStore stores database shards and grants exclusive leases to
 // background jobs (like TTL deletes). The Add/Remove methods are used by a
 // db.ShardLeaser to keep the list up to date. The Lease/Done methods are used
 // by background jobs to distribute and limit work across shards.
-type ShardLease interface {
-	Init(context.Context) error
-	Table() string
+type ShardLeaseStore interface {
+	Init(context.Context, DDL) error
+	Table() (string, string)
 
 	All(context.Context) ([]ShardLeaseRow, error)
 	Add(ctx context.Context, purpose string, shardsIds []string) error

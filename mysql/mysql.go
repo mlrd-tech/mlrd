@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/go-sql-driver/mysql"
 	"github.com/shopspring/decimal"
@@ -19,10 +18,10 @@ import (
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
+	"github.com/mlrd-tech/mlrd/ff"
 	"github.com/mlrd-tech/mlrd/limit"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/util"
 )
 
@@ -32,6 +31,22 @@ func init() {
 }
 
 var DefaultNumberFormat = "DECIMAL(65,30)" // max
+
+type options struct {
+	PkLen  uint   `yaml:"pk_len"`
+	SkLen  uint   `yaml:"sk_len"`
+	VGC    bool   `yaml:"vgc"`
+	Number string `yaml:"number"`
+}
+
+func defaultOptions() options {
+	return options{
+		PkLen:  2048,
+		SkLen:  1024,
+		VGC:    false,
+		Number: DefaultNumberFormat,
+	}
+}
 
 const PRIMARY_KEY = ""
 
@@ -66,7 +81,7 @@ type Store struct {
 	scanLimit  int64
 }
 
-var _ store.SQL = &Store{}
+var _ db.DataStore = &Store{}
 
 func NewStore(cfg *db.Config, ddb *ddb.Table, lm limit.Set, tm *metrics.Recorder) *Store {
 	return &Store{
@@ -82,8 +97,8 @@ func NewStore(cfg *db.Config, ddb *ddb.Table, lm limit.Set, tm *metrics.Recorder
 	}
 }
 
-func (s *Store) Init(ctx context.Context) error {
-	mlog.Debug(mlog.INIT, s.tableName, "store.MySQL.Init")
+func (s *Store) Init(ctx context.Context, ddl db.DDL) error {
+	mlog.Debug(mlog.INIT, s.tableName, "db.MySQL.Init")
 
 	// -- Connect -----------------------------------------------------------
 	var err error
@@ -125,9 +140,16 @@ func (s *Store) Init(ctx context.Context) error {
 		return fmt.Errorf("invalid sql node options: %s", err)
 	}
 
-	exists, err := tableExists(s.db, s.tbl)
-	if err != nil || !exists {
-		return fmt.Errorf("table does not exist: %s (err: %v)", s.tbl, err)
+	if !ddb.ValidTableName(s.my.TableName) {
+		return fmt.Errorf("invalid table name")
+	}
+
+	if s.my.Flags.Enabled(ff.SQL_CHECK_TABLE) {
+		if err := s.CheckTable(ctx, ddl); err != nil {
+			return fmt.Errorf("checkTable: %s", err)
+		}
+	} else {
+		mlog.Warn(mlog.TABLE, s.tableName, "sql-check-table disabled")
 	}
 
 	if err = s.tableSize(ctx); err != nil {
@@ -196,7 +218,7 @@ func mysqlErrorCode(err error) uint16 {
 	return 0 // not a mysql error
 }
 
-func (s *Store) saveSnapshot(ctx context.Context, input *ddb.WriteItem, tx *store.Tx, out **ddb.WriteItemOutput) (snapshot ddb.Item, deleted bool, werr merr.Error) {
+func (s *Store) saveSnapshot(ctx context.Context, input *ddb.WriteItem, tx *db.Tx, out **ddb.WriteItemOutput) (snapshot ddb.Item, deleted bool, werr merr.Error) {
 	if tx == nil {
 		panic("saveSnapshot tx nil")
 	}
@@ -273,23 +295,6 @@ func (s *Store) tableSize(ctx context.Context) error {
 	return nil
 }
 
-func tableExists(db *sql.DB, tbl db.Table) (bool, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	var n int
-	err := db.QueryRowContext(ctx, `SELECT 1 FROM `+tbl.Name+` LIMIT 0`).Scan(&n)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return true, nil // exists, empty
-		}
-		if mysqlErrorCode(err) == 1146 {
-			return false, nil // does not exist
-		}
-		return false, err // other error
-	}
-	return true, nil // exists
-}
-
 // Value returns v as a real MySQL value (r) and its SQL query placeholder (p).
 // p is always returned. If r is non-nil, then p is the SQL placeholder to use
 // for r. If r is nil, then p is a SQL literal that's safe to include directly
@@ -340,4 +345,18 @@ func mapIndexes(tc *ddb.Table, k2c db.Amap) map[string]db.Index {
 		idx[name] = db.NewIndex(name, d, &pri, prefix[d.Internal], k2c)
 	}
 	return idx
+}
+
+func createTable(ctx context.Context, db *sql.DB, def string, tbl db.Table, ddl db.DDL) error {
+	exists, err := tbl.Exists(db)
+	if err != nil {
+		return err
+	}
+	if !exists {
+		if ddl == nil {
+			return fmt.Errorf("table does not exist: %s", tbl.Name)
+		}
+		return ddl.Exec(ctx, tbl, def)
+	}
+	return nil // table exists
 }

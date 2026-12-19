@@ -33,7 +33,6 @@ import (
 	"github.com/mlrd-tech/mlrd/migration"
 	"github.com/mlrd-tech/mlrd/mlog"
 	"github.com/mlrd-tech/mlrd/mysql"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 type Harness struct {
@@ -51,8 +50,8 @@ type Harness struct {
 	tbl         map[string]db.Table // testTable => db.Table (quoted db.table name)
 	ddbTableDef map[string]*dynamodb.CreateTableInput
 	cfgs        map[string]*config.Table
-	sqlCtrl     map[string]db.Controller
-	sqlStore    map[string]store.SQL
+	sqlDDL      db.DDL
+	sqlStore    map[string]db.DataStore
 	mgh         MigrationHarness
 	sqlComment  string
 	sys         *config.Sys
@@ -95,8 +94,7 @@ func (h *Harness) Init(datasets ...Dataset) {
 	h.result = map[string][]ddb.Item{}
 	h.datasets = map[string]Dataset{}
 	h.ddbTableDef = map[string]*dynamodb.CreateTableInput{}
-	h.sqlCtrl = map[string]db.Controller{}
-	h.sqlStore = map[string]store.SQL{}
+	h.sqlStore = map[string]db.DataStore{}
 	h.haveDDB = h.Mode < config.MODE_5_SQL && !h.StoreTest
 	h.haveSQL = h.Mode > config.MODE_0_DDB || h.StoreTest
 
@@ -125,7 +123,12 @@ func (h *Harness) Init(datasets ...Dataset) {
 	h.ddbl = Client(ddblEndpoint)
 	h.mlrd = Client(mlrdEndpoint)
 
-	if !h.StoreTest {
+	if h.StoreTest {
+		h.sqlDDL = mysql.NewDDL(SysConfig.TableAdmin.SQL.DDL)
+		if err := h.sqlDDL.Init(h.Test.Context()); err != nil {
+			h.Test.Fatalf("ddl.Init: %s", err)
+		}
+	} else {
 		api := api.NewAPI(context.Background(), h.sys, h.cfgs)
 		doneChan, err := api.Start(false)
 		if err != nil {
@@ -293,6 +296,8 @@ func (h *Harness) initDataset(ds Dataset) (string, *config.Table, error) {
 		h.Configure(ds, testTable, cfg)
 	}
 
+	cfg.Flags = []string{ff.SAFE_PASSWORD}
+
 	if err := cfg.Finalize(h.sys); err != nil {
 		return "", nil, err
 	}
@@ -315,13 +320,17 @@ func (h *Harness) TableConfig(tableName string) *config.Table {
 	return h.cfgs[testTable]
 }
 
-func (h *Harness) Store(tableName string) store.SQL {
+func (h *Harness) Store(tableName string) db.DataStore {
 	testTable := h.testTable[tableName]
 	s, ok := h.sqlStore[testTable]
 	if !ok {
 		h.Test.Fatalf("no SQL store for table %s (%s): cfgs=%+v, stores=%+v", tableName, testTable, h.testTable, h.sqlStore)
 	}
 	return s
+}
+
+func (h *Harness) SQLDDL() db.DDL {
+	return h.sqlDDL
 }
 
 func (h *Harness) dataset(tableName string) Dataset {
@@ -424,15 +433,10 @@ func (h *Harness) createTable(testTable string, tc *config.Table) error {
 		if err := mycnf.Finalize(testTable, ff.Set{}); err != nil {
 			return err
 		}
-		c := mysql.NewCtrl(h.tbl[testTable], mycnf, tc.DDB)
-		if err := c.Init(ctx); err != nil {
-			return err
-		}
 		s := mysql.NewStore(mycnf, tc.DDB, limit.Set{}, Metrics)
-		if err := s.Init(ctx); err != nil {
+		if err := s.Init(ctx, h.sqlDDL); err != nil {
 			return err
 		}
-		h.sqlCtrl[testTable] = c
 		h.sqlStore[testTable] = s
 		return nil
 	}

@@ -17,8 +17,6 @@ import (
 	"github.com/mlrd-tech/mlrd"
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/mysql"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 // Leaser implements db.ShardLeaser using an SQL store to store leases and
@@ -27,7 +25,7 @@ import (
 // background-specific work limits this by default (e.g. ttl.[].parallel=0|1).
 type Leaser struct {
 	tableName string
-	store     store.ShardLease
+	store     db.ShardLeaseStore
 	inv       db.ShardInventory
 	s         *sync.RWMutex
 	shards    map[string]db.Shard // Shard.Id => db.Shard
@@ -44,14 +42,15 @@ type Leaser struct {
 var _ db.ShardLeaser = &Leaser{}
 
 type lease struct {
-	row store.ShardLeaseRow
+	row db.ShardLeaseRow
 	rec db.ShardLease
 }
 
-func NewLeaser(ctx context.Context, shards db.ShardInventory, tbl db.Table, cfg *db.Sharding) (*Leaser, error) {
+func NewLeaser(ctx context.Context, shards db.ShardInventory, store db.ShardLeaseStore, tbl db.Table, cfg *db.Sharding) (*Leaser, error) {
 	m := &Leaser{
 		tableName:     tbl.DDB,
 		inv:           shards,
+		store:         store,
 		s:             &sync.RWMutex{},
 		j:             &sync.RWMutex{},
 		l:             &sync.RWMutex{},
@@ -61,21 +60,8 @@ func NewLeaser(ctx context.Context, shards db.ShardInventory, tbl db.Table, cfg 
 		RefreshedChan: make(chan struct{}, 1),
 		StopChan:      make(chan struct{}),
 	}
-
-	switch cfg.Lease.SQL.Type {
-	case db.MYSQL:
-		m.store = mysql.NewShardLease(tbl, cfg.Lease.SQL)
-	case db.POSTGRES: // @todo
-	default:
-		return nil, fmt.Errorf("invalid db type")
-	}
-	if err := m.store.Init(ctx); err != nil {
-		return nil, err
-	}
-
 	go m.refreshInventory()
 	go m.releaseExpired()
-
 	return m, nil
 }
 
@@ -93,7 +79,7 @@ func (m *Leaser) Refresh(ctx context.Context) error {
 	return nil
 }
 
-func (m *Leaser) Table() string { return m.store.Table() }
+func (m *Leaser) Table() (string, string) { return m.store.Table() }
 
 func (m *Leaser) refreshInventory() {
 	var wait time.Duration
@@ -250,7 +236,7 @@ func (m *Leaser) Lease(ctx context.Context, purpose string, d time.Duration) (sl
 
 	// Try to obtain a lease from the low-level lease store. If no error but
 	// Id=0, then no shards were ready to be worked again for this purpose.
-	var r store.ShardLeaseRow
+	var r db.ShardLeaseRow
 	r, err = m.store.Claim(ctx, purpose, d)
 	if err != nil {
 		return
@@ -372,4 +358,4 @@ func (m *Leaser) Active() [][]string {
 	return active
 }
 
-func (m *Leaser) Store() store.ShardLease { return m.store }
+func (m *Leaser) Store() db.ShardLeaseStore { return m.store }

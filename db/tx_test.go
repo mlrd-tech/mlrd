@@ -1,13 +1,13 @@
 // Copyright 2026 17468296 Canada Inc., DBA mlrd.tech
 // SPDX-License-Identifier: Apache-2.0
 
-package store_test
+package db_test
 
 import (
 	"testing"
 
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/test"
 	"github.com/mlrd-tech/mlrd/test/dataset"
 )
@@ -24,7 +24,7 @@ func Test_Tx_MySQL(t *testing.T) {
 	h.Init(ds)
 	tblName, _ := h.TestTable(albums)
 	ms := `begin; insert into ` + tblName + ` (pk, sk, item) VALUES ('a','a','{}')`
-	tx, err := store.BeginTx(t.Context(), h.DB, ms, nil)
+	tx, err := db.BeginTx(t.Context(), h.DB, ms, nil)
 	h.Nil(err)
 	h.Nil(tx.Commit())
 
@@ -35,7 +35,7 @@ func Test_Tx_MySQL(t *testing.T) {
 
 	// Make sure Rollback actually works: this item inserted but rolled back
 	ms = `begin; insert into ` + tblName + ` (pk, sk, item) VALUES ('X','X','{}')`
-	tx2, err := store.BeginTx(t.Context(), h.DB, ms, nil)
+	tx2, err := db.BeginTx(t.Context(), h.DB, ms, nil)
 	h.Nil(err)
 	h.Nil(tx2.Rollback())
 
@@ -43,7 +43,7 @@ func Test_Tx_MySQL(t *testing.T) {
 
 	// And implicit ROLLBACK when BeginTX fails
 	ms = `begin; insert into ` + tblName + ` (pk, sk, item) VALUES ('b','b','{}'); omg err :-(`
-	tx3, err := store.BeginTx(t.Context(), h.DB, ms, nil)
+	tx3, err := db.BeginTx(t.Context(), h.DB, ms, nil)
 	if err == nil {
 		t.Errorf("BeginTx err == nil on query error, expected err != nil")
 	}
