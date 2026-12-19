@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -102,18 +103,15 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 	// SQL ------------------------------------------------------------------
 
 	var td db.Table
-	var ctrl db.Controller
+	var ctrl db.DDL
 	var jr *bg.JobRunner
 	if tc.Mode != config.MODE_0_DDB {
 		td = db.NewTable(*tc.DDB, tc.SQL.Node)
 
-		ctrl = mysql.NewCtrl(td, tc.SQL, tc.DDB)
-		if err := ctrl.Init(ctx); err != nil {
-			return err
-		}
-
+		// Init SQL data store and check (but don't alter) table unless SQL
+		// table admin already did it above (i.e. avoid double check)
 		tbl.sqlStore = mysql.NewStore(tc.SQL, tc.DDB, tc.Limit, tbl.tm)
-		if err := tbl.sqlStore.Init(ctx); err != nil {
+		if err := tbl.sqlStore.Init(ctx, a.sqlDDL); err != nil {
 			return fmt.Errorf("mysql.Store.Init: %w", err)
 		}
 
@@ -125,9 +123,9 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 
 			var shards db.ShardInventory
 			if tc.Sharding.Method == `mono` {
-				// Mono shard = table not sharded (default). But MonoShard implements
-				// sharding interfaces so all code can presume sharding and work as-is
-				// sharded or not (mono) sharded.
+				// Mono shard = table not sharded (default). But MonoShard
+				// implements sharding interfaces so all code can presume
+				// sharding and work as-is sharded or not (mono) sharded.
 				mono, err := shard.NewMonoShard(ctx, tableName, tc.Sharding)
 				if err != nil {
 					return err
@@ -140,7 +138,13 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 					return fmt.Errorf("unsupported sharding.method: %s", tc.Sharding.Method)
 				}
 			}
-			shardLeaser, err := shard.NewLeaser(ctx, shards, td, tc.Sharding)
+
+			sls := mysql.NewShardLease(td, tc.Sharding.Lease.SQL)
+			if err := sls.Init(ctx, a.sqlDDL); err != nil {
+				return err
+			}
+
+			shardLeaser, err := shard.NewLeaser(ctx, shards, sls, td, tc.Sharding)
 			if err != nil {
 				return err
 			}
@@ -169,8 +173,12 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 	var stateFunc func() heartbeat.State
 	var onlineFunc func(bool)
 	if tc.Heartbeat != nil {
-		sqlStore := mysql.NewHeartbeat(td, *tc.Heartbeat.SQL) // @todo td empty here in mode 0
-		hb = heartbeat.NewKeeper(tableName, *tc.Heartbeat, sqlStore)
+		s := mysql.NewHeartbeat(td, *tc.Heartbeat.SQL) // @todo td empty here in mode 0
+		if err := s.Init(ctx, tc.Mode, a.sqlDDL); err != nil {
+			return err
+		}
+
+		hb = heartbeat.NewKeeper(tableName, *tc.Heartbeat, s)
 	}
 
 	writable := false // start read-only by default
@@ -255,6 +263,42 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 	return nil
 }
 
+func (a *API) PrintTables() {
+	tableNames := slices.Collect(maps.Keys(a.tables))
+	sort.Strings(tableNames)
+	for i, tableName := range tableNames {
+		ti := a.tables[tableName]
+		if ti.tc.Mode == config.MODE_0_DDB {
+			continue
+		}
+		td := db.NewTable(*ti.tc.DDB, ti.tc.SQL.Node)
+
+		// Data store
+		s := mysql.NewStore(ti.tc.SQL, ti.tc.DDB, ti.tc.Limit, nil)
+		_, def := s.Table()
+		fmt.Println(def)
+
+		// Heartbeat store (usually for migration)
+		if ti.tc.Heartbeat != nil {
+			s := mysql.NewHeartbeat(td, *ti.tc.Heartbeat.SQL) // @todo td empty here in mode 0
+			_, def := s.Table()
+			fmt.Printf("\n%s\n", def)
+		}
+
+		// Shard store (for TTL deletes)
+		if ti.tc.DDB.TTL != "" {
+			s := mysql.NewShardLease(td, ti.tc.Sharding.Lease.SQL)
+			_, def := s.Table()
+			fmt.Printf("\n%s\n", def)
+		}
+
+		// Two blank lines separate tables
+		if i < len(tableNames)-1 {
+			fmt.Printf("\n\n")
+		}
+	}
+}
+
 type anyInput map[string]any
 
 func (i anyInput) String(n string) string {
@@ -335,17 +379,6 @@ func (a *API) listTables(rc requestContext) {
 	a.reply(rc, out)
 }
 
-/*
-	out, err := a.cc.ListTables(rc.ctx, &dynamodb.ListTablesInput{
-		ExclusiveStartTableName: aws.String(start),
-		Limit:                   aws.Int32(int32(limit)),
-	})
-	if err != nil {
-		a.replyError(rc, merr.ErrDDB{Err: err})
-		return
-	}
-*/
-
 func (a *API) describeTable(rc requestContext) {
 	var input anyInput
 	if err := json.Unmarshal(rc.b, &input); err != nil {
@@ -363,7 +396,7 @@ func (a *API) describeTable(rc requestContext) {
 	tc := ti.tc
 
 	if tc.Mode == config.MODE_0_DDB {
-		out, err := a.ddbAdmin.DescribeTable(rc.ctx, &dynamodb.DescribeTableInput{TableName: aws.String(tableName)})
+		out, err := ti.tbl.ddbClient.DDB().DescribeTable(rc.ctx, &dynamodb.DescribeTableInput{TableName: aws.String(tableName)})
 		if err != nil {
 			a.replyError(rc, merr.ErrDDB{Err: err})
 			return
@@ -383,10 +416,12 @@ func (a *API) describeTable(rc requestContext) {
 func (a *API) createTable(rc requestContext) {
 	tblAdmin := a.sys.TableAdmin
 	if tblAdmin == nil {
-		a.replyError(rc, merr.Internal(fmt.Errorf("CreateTable disabled (sys.table_admin not configured)"), mlog.TABLE, ""))
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, "", "CreateTable disabled (sys.table_admin not configured)"))
 		return
 	}
 
+	// Acquire ctrl lock then check context to make sure the request didn't
+	// timeout while waiting for the lock
 	a.ctrlLock.Lock()
 	defer a.ctrlLock.Unlock()
 	if err := rc.ctx.Err(); err != nil {
@@ -500,7 +535,7 @@ func (a *API) createTable(rc requestContext) {
 			PrimaryKey: pk,
 			Indexes:    indexes,
 		},
-		Mode: config.MODE_5_SQL,
+		Mode: config.MODE_5_SQL, // default
 	}
 
 	for _, tag := range input.Tags {
@@ -537,31 +572,49 @@ func (a *API) createTable(rc requestContext) {
 		}
 	}
 
-	// Create DDB and/or SQL tables based on table mode
-	if tc.Mode < config.MODE_4_SQL {
-		var err error
-		_, err = a.ddbAdmin.CreateTable(rc.ctx, input)
+	// Make sure the table can be created in the requested mode. Without this,
+	// tc.Finalize changes sql mode to ddb mode if tc.SQL isn't set.
+	if tc.Mode == config.MODE_0_DDB && a.ddbDDL == nil {
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, tableName, fmt.Sprintf("cannot create %s in DynamoDB because sys.table_admin.aws.ddl not set", tableName)))
+		return
+	}
+	if tc.Mode != config.MODE_0_DDB && a.sqlDDL == nil {
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, tableName, fmt.Sprintf("cannot create %s in SQL because sys.table_admin.sql.ddl not set", tableName)))
+		return
+	}
+
+	if tc.Mode > config.MODE_0_DDB {
+		// Drop privileges: SQL admin -> data user
+		dataUser := tblAdmin.SQL.Data  // shallow copy ok
+		dataUser.TableName = tableName // ~~ MUST CHANGE ~~
+		tc.SQL = &db.Config{Node: dataUser}
+	}
+
+	if err := tc.Finalize(a.sys); err != nil {
+		a.replyError(rc, merr.BadRequest(
+			merr.B_INVALID,
+			tableName,
+			fmt.Sprintf("invalid table config: %s", err)))
+		return
+	}
+
+	// -- Init table --------------------------------------------------------
+
+	if a.ddbDDL != nil && tc.Mode < config.MODE_4_SQL {
+		_, err := a.ddbDDL.CreateTable(rc.ctx, input)
 		if err != nil {
 			a.replyError(rc, merr.ErrDDB{Err: err})
 			return
 		}
 	}
 
-	if tc.Mode > config.MODE_0_DDB {
-		// Copy control plane SQL config to new table config. DO NOT create
-		// SQL table; that happens via initTable -> mysql.NewStore -> .Init.
-		mycfg := *tblAdmin.SQL      // shallow copy ok
-		mycfg.TableName = tableName // ~~ MUST CHANGE ~~
-		tc.SQL = &db.Config{Node: mycfg}
-		// @todo create via TableAdmin?
-		mlog.Debug(mlog.INIT, tableName, "created SQL config from ctrl")
-	}
-
-	// Finalize and writes/save table config to disk (if feature enabled)
-	if err := tc.Finalize(a.sys); err != nil {
-		a.replyError(rc, merr.BadRequest(merr.B_INVALID, tableName, fmt.Sprintf("invalid table config: %s", err)))
+	if err := a.initTable(rc.ctx, tc); err != nil {
+		a.replyError(rc, merr.Internal(err, mlog.INIT, tableName))
 		return
 	}
+	mlog.Info(mlog.INIT, tableName, "new table %s online, mode %s", tableName, config.ModeName[tc.Mode])
+
+	// -- Save table config to disk -----------------------------------------
 
 	if a.sys.TableAdmin.ConfigDir != "" {
 		bytes, err := yaml.Marshal(tc)
@@ -569,7 +622,6 @@ func (a *API) createTable(rc requestContext) {
 			a.replyError(rc, merr.Internal(err, mlog.API, tableName))
 			return
 		}
-
 		configFile := filepath.Join(a.sys.TableAdmin.ConfigDir, *input.TableName+".yaml")
 		if err := os.WriteFile(configFile, bytes, 0o600); err != nil {
 			werr := fmt.Errorf("cannot write %s: %s", configFile, err)
@@ -577,13 +629,6 @@ func (a *API) createTable(rc requestContext) {
 			return
 		}
 	}
-
-	// Init table; make it live
-	if err := a.initTable(rc.ctx, tc); err != nil {
-		a.replyError(rc, merr.Internal(err, mlog.INIT, tableName))
-		return
-	}
-	mlog.Info(mlog.INIT, tableName, "new table %s online, mode %s", tableName, config.ModeName[tc.Mode])
 
 	// Done, reply to client
 	out2 := CreateTableOutput{
@@ -651,8 +696,9 @@ func parseKey(schema []types.KeySchemaElement, attribs map[string]string, name s
 }
 
 func (a *API) deleteTable(rc requestContext) {
-	if a.tblAdmin == nil {
-		a.replyError(rc, merr.Internal(fmt.Errorf("DeleteTable disabled (sys.table_admin not configured)"), mlog.TABLE, ""))
+	tblAdmin := a.sys.TableAdmin
+	if tblAdmin == nil {
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, "", "DeleteTable disabled (sys.table_admin not configured)"))
 		return
 	}
 
@@ -696,6 +742,16 @@ func (a *API) deleteTable(rc requestContext) {
 		return
 	}
 
+	// Before shutdown, make sure the delete can work
+	if ti.tc.Mode < config.MODE_4_SQL && a.ddbDDL == nil {
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, "", fmt.Sprintf("cannot delete %s from DynamoDB because sys.table_admin.aws.ddl not set", tableName)))
+		return
+	}
+	if ti.tc.Mode != config.MODE_0_DDB && a.sqlDDL == nil {
+		a.replyError(rc, merr.BadRequest(merr.B_INVALID, "", fmt.Sprintf("cannot delete %s from SQL because sys.table_admin.sql.ddl not set", tableName)))
+		return
+	}
+
 	// Stop background jobs that might be accessing table. Do before deleting
 	// table from a.tables or getting exclusive a.Lock because bg job might be
 	// executing writes that acquire a read lock. So if this holds and X lock
@@ -715,7 +771,7 @@ func (a *API) deleteTable(rc requestContext) {
 
 	// Delete table from DDB
 	if ti.tc.Mode < config.MODE_4_SQL {
-		_, err := a.ddbAdmin.DeleteTable(rc.ctx, input)
+		_, err := a.ddbDDL.DeleteTable(rc.ctx, input)
 		if err != nil {
 			a.replyError(rc, merr.ErrDDB{Err: err})
 			return
@@ -723,14 +779,16 @@ func (a *API) deleteTable(rc requestContext) {
 	}
 
 	// Delete table from SQL store
-	td := db.NewTable(*ti.tc.DDB, ti.tc.SQL.Node)
-	if err := a.tblAdmin.DropTable(rc.ctx, td); err != nil {
-		werr := merr.ErrInternal{
-			Msg:    fmt.Sprintf("DropTable: %s: %s", td, err),
-			Subsys: mlog.API,
+	if ti.tc.Mode != config.MODE_0_DDB {
+		td := db.NewTable(*ti.tc.DDB, ti.tc.SQL.Node)
+		if err := a.sqlDDL.DropTable(rc.ctx, td); err != nil {
+			werr := merr.ErrInternal{
+				Msg:    fmt.Sprintf("DropTable: %s: %s", td, err),
+				Subsys: mlog.API,
+			}
+			a.replyError(rc, werr)
+			return
 		}
-		a.replyError(rc, werr)
-		return
 	}
 
 	// Final reply: the now-deleted table description

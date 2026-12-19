@@ -3,3 +3,5 @@ ddb:
 limits:
   batch-get-parallel: 16
   batch-write-parallel: 4
+disable:
+  - "safe-password" # allow password literal for testing

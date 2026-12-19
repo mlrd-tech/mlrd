@@ -6,3 +6,5 @@ ddb:
 sql:
   hostname: 127.0.0.1:3306
   password: "test"
+disable:
+  - "safe-password" # allow password literal for testing

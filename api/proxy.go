@@ -4,12 +4,16 @@
 package api
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"slices"
 	"time"
 
+	"github.com/mlrd-tech/mlrd/config"
 	merr "github.com/mlrd-tech/mlrd/errors"
+	"github.com/mlrd-tech/mlrd/metrics"
 )
 
 var ProxyClient = &http.Client{
@@ -45,37 +49,58 @@ func copyHeaders(src, dst http.Header) {
 	}
 }
 
-func (a *API) proxy(w http.ResponseWriter, r *http.Request, body io.Reader) {
+type tableNameOnly struct{ TableName *string }
+
+func (a *API) proxy(rc requestContext, r *http.Request) {
+	var input tableNameOnly
+	if err := json.Unmarshal(rc.b, &input); err != nil {
+		a.replyError(rc, merr.ErrDecodeInput{As: rc.op, Err: err})
+		return
+	}
+
+	tbl := a.getTable(&rc, nilstr(input.TableName), false, metrics.ReqGetOne)
+	if tbl == nil {
+		return
+	}
+
+	allowed := false
+	switch tbl.mode {
+	case config.MODE_0_DDB, config.MODE_1_BACKFILL:
+		allowed = true // allow all
+	case config.MODE_2_SYNC, config.MODE_3_PRE_SQL:
+		allowed = slices.Contains(safeToProxy, rc.op)
+	}
+	if !allowed {
+		a.replyError(rc, merr.ErrNotImplemented{})
+		return
+	}
+
 	// client --> mlrd
-	fwd, _ := http.NewRequest("POST", a.proxyURL, body)
+	fwd, _ := http.NewRequest("POST", tbl.ddbClient.URL, bytes.NewReader(rc.b))
 	copyHeaders(r.Header, fwd.Header)
 
 	//            mlrd <-> DDB
 	resp, err := ProxyClient.Do(fwd)
 	if err != nil {
-		rc := requestContext{w: w}
 		a.replyError(rc, merr.ErrProxy{err})
 		return
 	}
 	defer resp.Body.Close()
 
 	// client <-- mlrd
-	copyHeaders(resp.Header, w.Header())
-	w.WriteHeader(resp.StatusCode)
-	io.Copy(w, resp.Body)
+	copyHeaders(resp.Header, rc.w.Header())
+	rc.w.WriteHeader(resp.StatusCode)
+	io.Copy(rc.w, resp.Body)
 }
 
-var notSupported = []string{
-	"BatchExecuteStatement", // PartiQL
-	//"BatchGetItem",
-	//"BatchWriteItem",
-	"CreateBackup",
-	"CreateGlobalTable",
-	//"CreateTable",
-	"DeleteBackup",
-	//"DeleteItem",
-	"DeleteResourcePolicy",
-	//"DeleteTable",
+// These requests are safe to proxy during migration modes 2 and 3 because
+// the don't modify the table or affect data. In modes 4 and 5 when the SQL
+// store is authoritative, they don't proxy (HTTP 501) because they're no
+// longer meaningful. The list does not include handled data and control
+// requests like GetItem, PutItem, ListTables, DescribeTable, and so forth.
+// For example, BatchExecuteStatement will proxy in modes 0 and 1, but not
+// after becuase mlrd doesn't support PartiQL.
+var safeToProxy = []string{
 	"DescribeBackup",
 	"DescribeContinuousBackups",
 	"DescribeContributorInsights",
@@ -86,41 +111,17 @@ var notSupported = []string{
 	"DescribeImport",
 	"DescribeKinesisStreamingDestination",
 	"DescribeLimits",
-	//"DescribeTable",
 	"DescribeTableReplicaAutoScaling",
-	"DescribeTimeToLive",
-	"DisableKinesisStreamingDestination",
-	"EnableKinesisStreamingDestination",
-	"ExecuteStatement",   // PartiQL
-	"ExecuteTransaction", // PartiQL
 	"ExportTableToPointInTime",
-	//"GetItem",
 	"GetResourcePolicy",
-	"ImportTable",
 	"ListBackups",
 	"ListContributorInsights",
 	"ListExports",
 	"ListGlobalTables",
 	"ListImports",
-	//"ListTables",
 	"ListTagsOfResource",
-	//"PutItem",
-	"PutResourcePolicy",
-	//"Query",
-	"RestoreTableFromBackup",
-	"RestoreTableToPointInTime",
-	//"Scan",
 	"TagResource",
-	//"TransactGetItems",
-	//"TransactWriteItems",
 	"UntagResource",
 	"UpdateContinuousBackups",
 	"UpdateContributorInsights",
-	"UpdateGlobalTable",
-	"UpdateGlobalTableSettings",
-	//"UpdateItem",
-	"UpdateKinesisStreamingDestination",
-	"UpdateTable",
-	"UpdateTableReplicaAutoScaling",
-	"UpdateTimeToLive",
 }

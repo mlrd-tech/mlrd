@@ -9,16 +9,21 @@ In SQL mode (internally: mode 5), mlrd uses only an SQL store; no AWS access nee
 In DDB mode (internally: mode 0), mlrd acts as a proxy between the app and DynamoDB (DDB).
 Between these two modes are four migration steps not covered here.
 
-A table config always requires a `ddb` section:
+A table config always requires a minimum `ddb` section:
 
 ```yaml
 ddb:
   table_name: Albums
+  primary_key:
+    partition_key: "S,Artist"
+    sort_key: "S,Title"
 ```
 
-If no `sql` section is set, the table runs in DDB mode, else it runs in SQL mode.
+Add `aws` section (under `ddb`) to specify AWS credentials, else mlrd relies on AWS Go SDK defaults for finding/loading AWS credentials.
 
-## Quick Reference
+If no top-level `sql` section is set, the table runs in DDB mode, else it runs in SQL mode.
+
+mlrd auto-detects SQL type (`mysql` or `postgres`) by port number; set `sql.type` if auto-detect fails.
 
 Create MySQL database and user for mlrd:
 
@@ -68,4 +73,22 @@ opts := dynamodb.Options{
 }
 
 client := dynamodb.New(opts)
+```
+
+## MySQL Privileges
+
+Presume `mlrd` database:
+
+Table admin:
+
+```
+CREATE USER IF NOT EXISTS mlrd_admin IDENTIFIED WITH caching_sha2_password BY '...';
+GRANT CREATE, DROP, ALTER, INDEX ON mlrd.* TO mlrd_admin@'%';
+```
+
+Data user:
+
+```
+CREATE USER IF NOT EXISTS mlrd_data IDENTIFIED WITH caching_sha2_password BY '...';
+GRANT SELECT, INSERT, UPDATE, DELETE ON mlrd.* TO mlrd_data@'%';
 ```

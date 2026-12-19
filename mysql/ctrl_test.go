@@ -14,6 +14,7 @@ import (
 
 	"github.com/mlrd-tech/mlrd/config"
 	"github.com/mlrd-tech/mlrd/db"
+	"github.com/mlrd-tech/mlrd/limit"
 	"github.com/mlrd-tech/mlrd/mysql"
 	"github.com/mlrd-tech/mlrd/test"
 )
@@ -57,8 +58,11 @@ func Test_Ctrl(t *testing.T) {
 		}
 	}()
 
-	ctrlTest := mysql.NewCtrl(tbl1, tc.SQL, tc.DDB)
-	test.Nil(t, ctrlTest.Init(t.Context()))
+	ddl := mysql.NewDDL(tc.SQL.Node)
+	test.Nil(t, ddl.Init(t.Context()))
+
+	testStore := mysql.NewStore(tc.SQL, tc.DDB, limit.Set{}, nil)
+	test.Nil(t, testStore.Init(t.Context(), ddl))
 
 	gotDef := tableDef(dbc, tbl1)
 	expectDef := readFile(filepath.Join(test.Dir, "table", "test01_mysql.sql"))
@@ -87,7 +91,7 @@ func Test_Ctrl(t *testing.T) {
 	}
 
 	// Can successfully re-init same table?
-	test.Nil(t, ctrlTest.Init(t.Context()))
+	test.Nil(t, testStore.Init(t.Context(), ddl))
 
 	// ----------------------------------------------------------------------
 	// Table with TTL (internal attribute-defined index)
@@ -107,9 +111,9 @@ func Test_Ctrl(t *testing.T) {
 			t.Error("DROP TABLE", tbl2.Name, err)
 		}
 	}()
-	ctrlReviews := mysql.NewCtrl(tbl2, tc.SQL, tc.DDB)
-	test.Nil(t, ctrlReviews.Init(t.Context())) // first (create table)
-	test.Nil(t, ctrlReviews.Init(t.Context())) // re-init
+	testStore = mysql.NewStore(tc.SQL, tc.DDB, limit.Set{}, nil)
+	test.Nil(t, testStore.Init(t.Context(), ddl)) // first (create table)
+	test.Nil(t, testStore.Init(t.Context(), ddl)) // re-init
 
 	// ----------------------------------------------------------------------
 	// Attribute/column reuse: Books has sevearl indexes on same attribs/cols
@@ -129,13 +133,13 @@ func Test_Ctrl(t *testing.T) {
 			t.Error("DROP TABLE", tbl3.Name, err)
 		}
 	}()
-	ctrlBooks := mysql.NewCtrl(tbl3, tc.SQL, tc.DDB)
-	test.Nil(t, ctrlBooks.Init(t.Context())) // first (create table)
-	test.Nil(t, ctrlBooks.Init(t.Context())) // re-init
+	testStore = mysql.NewStore(tc.SQL, tc.DDB, limit.Set{}, nil)
+	test.Nil(t, testStore.Init(t.Context(), ddl)) // first (create table)
+	test.Nil(t, testStore.Init(t.Context(), ddl)) // re-init
 
 	// Create missing index on existing col, which shouldn't happen normally
 	// unless someone is messing with the table def :-(
 	_, err = dbc.ExecContext(t.Context(), "ALTER TABLE "+tbl3.Name+" DROP INDEX `_Author` /*mysql.Test_Ctrl*/")
 	test.Nil(t, err)
-	test.Nil(t, ctrlBooks.Init(t.Context())) // recreate index
+	test.Nil(t, testStore.Init(t.Context(), ddl))
 }

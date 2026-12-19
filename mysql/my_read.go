@@ -21,7 +21,6 @@ import (
 	"github.com/mlrd-tech/mlrd/limit"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 func (s *Store) GetOne(ctx context.Context, input *ddb.GetItemInput) (ddb.Item, merr.Error) {
@@ -80,7 +79,7 @@ QUERY_ERR:
 	return item, nil
 }
 
-func (s *Store) GetMany(ctx context.Context, b *ddb.BatchItems, p store.Parallel) ([]ddb.Item, []ddb.Item, merr.Error) {
+func (s *Store) GetMany(ctx context.Context, b *ddb.BatchItems, p db.Parallel) ([]ddb.Item, []ddb.Item, merr.Error) {
 	var t0 time.Time
 	if b.Rec {
 		t0 = time.Now()
@@ -181,7 +180,7 @@ func (s *Store) GetMany(ctx context.Context, b *ddb.BatchItems, p store.Parallel
 	return items, nil, nil
 }
 
-func (s *Store) getManySharded(ctx context.Context, b *ddb.BatchItems, p store.Parallel) ([]ddb.Item, []ddb.Item, merr.Error) {
+func (s *Store) getManySharded(ctx context.Context, b *ddb.BatchItems, p db.Parallel) ([]ddb.Item, []ddb.Item, merr.Error) {
 	// Projection must be pre-prepared to avoid data race
 	if b.Projection != nil {
 		var err error
@@ -194,8 +193,8 @@ func (s *Store) getManySharded(ctx context.Context, b *ddb.BatchItems, p store.P
 		}
 	}
 
-	var items store.Slice[ddb.Item] // thread-safe []ddb.Item
-	var redo store.Slice[ddb.Item]
+	var items db.Slice[ddb.Item] // thread-safe []ddb.Item
+	var redo db.Slice[ddb.Item]
 	timeout := &atomic.Bool{}
 	for i := range b.Keys {
 		p.Next()
@@ -309,7 +308,7 @@ const (
 
 type rowScanFunc func(rows *sql.Rows) (ddb.Item, ddb.Item, int64, error)
 
-func (s *Store) Select(ctx context.Context, sq *ddb.Select) (store.ResultSet, merr.Error) {
+func (s *Store) Select(ctx context.Context, sq *ddb.Select) (db.ResultSet, merr.Error) {
 	var t0 time.Time
 	if sq.Rec {
 		t0 = time.Now()
@@ -318,7 +317,7 @@ func (s *Store) Select(ctx context.Context, sq *ddb.Select) (store.ResultSet, me
 		}()
 	}
 
-	var res store.ResultSet
+	var res db.ResultSet
 
 	mset := make([]metrics.CounterType, 0, 7)
 	mset = append(mset, metrics.SQLRead, metrics.SQLScan)

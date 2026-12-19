@@ -11,25 +11,7 @@ import (
 
 	"github.com/mlrd-tech/mlrd"
 	"github.com/mlrd-tech/mlrd/db"
-	"github.com/mlrd-tech/mlrd/store"
 )
-
-type ShardLease struct {
-	tbl db.Table
-	my  db.Node
-	db  *sql.DB
-}
-
-var _ store.ShardLease = &ShardLease{}
-
-func NewShardLease(tbl db.Table, node db.Node) *ShardLease {
-	return &ShardLease{
-		tbl: db.NewInternalTable("shards", tbl),
-		my:  node,
-	}
-}
-
-func (sl *ShardLease) Table() string { return sl.tbl.Name }
 
 const shardTableDef = `CREATE TABLE IF NOT EXISTS %s (
   id			int unsigned AUTO_INCREMENT PRIMARY KEY,
@@ -42,27 +24,41 @@ const shardTableDef = `CREATE TABLE IF NOT EXISTS %s (
   UNIQUE KEY (purpose, shard)
 )`
 
-func (sl *ShardLease) Init(ctx context.Context) error {
+type ShardLease struct {
+	tbl db.Table
+	my  db.Node
+	db  *sql.DB
+}
+
+var _ db.ShardLeaseStore = &ShardLease{}
+
+func NewShardLease(tbl db.Table, node db.Node) *ShardLease {
+	return &ShardLease{
+		tbl: db.NewInternalTable("shards", tbl),
+		my:  node,
+	}
+}
+
+func (sl *ShardLease) Init(ctx context.Context, ddl db.DDL) error {
 	var err error
 	sl.db, err = db.ConnectAux(sl.my, sl.tbl.DDB)
 	if err != nil {
 		return err
 	}
-	exists, err := tableExists(sl.db, sl.tbl)
-	if err != nil {
+
+	_, def := sl.Table()
+	if err := createTable(ctx, sl.db, def, sl.tbl, ddl); err != nil {
 		return err
 	}
-	if !exists {
-		q := fmt.Sprintf(shardTableDef, sl.tbl.Name)
-		_, err = sl.db.ExecContext(ctx, q)
-		if err != nil {
-			return err
-		}
-	}
+
 	return nil
 }
 
-func (sl *ShardLease) All(ctx context.Context) ([]store.ShardLeaseRow, error) {
+func (sl *ShardLease) Table() (string, string) {
+	return sl.tbl.Name, fmt.Sprintf(shardTableDef, sl.tbl.Name)
+}
+
+func (sl *ShardLease) All(ctx context.Context) ([]db.ShardLeaseRow, error) {
 	return sl.get(ctx, "", nil)
 }
 
@@ -83,9 +79,9 @@ func (sl *ShardLease) Remove(ctx context.Context, shardId string) error {
 	return err
 }
 
-func (sl *ShardLease) Claim(ctx context.Context, purpose string, d time.Duration) (store.ShardLeaseRow, error) {
+func (sl *ShardLease) Claim(ctx context.Context, purpose string, d time.Duration) (db.ShardLeaseRow, error) {
 	sec := d.Round(time.Second).Seconds()
-	r := store.ShardLeaseRow{}
+	r := db.ShardLeaseRow{}
 
 	tx, err := sl.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -141,7 +137,7 @@ func (sl *ShardLease) Claim(ctx context.Context, purpose string, d time.Duration
 	return r, nil
 }
 
-func (sl *ShardLease) Release(ctx context.Context, r store.ShardLeaseRow, ok bool) error {
+func (sl *ShardLease) Release(ctx context.Context, r db.ShardLeaseRow, ok bool) error {
 	if r.Id == 0 {
 		return fmt.Errorf("invalid shard lease: Id=0: %+v", sl)
 	}
@@ -150,7 +146,7 @@ func (sl *ShardLease) Release(ctx context.Context, r store.ShardLeaseRow, ok boo
 	return err
 }
 
-func (sl *ShardLease) get(ctx context.Context, where string, args []any) ([]store.ShardLeaseRow, error) {
+func (sl *ShardLease) get(ctx context.Context, where string, args []any) ([]db.ShardLeaseRow, error) {
 	q := "SELECT purpose, shard, IFNULL(mlrd_id, ''), claimed, expires, last_worked FROM " + sl.tbl.Name
 	if where != "" {
 		q += " WHERE " + where
@@ -163,9 +159,9 @@ func (sl *ShardLease) get(ctx context.Context, where string, args []any) ([]stor
 	}
 	defer rows.Close()
 
-	all := []store.ShardLeaseRow{}
+	all := []db.ShardLeaseRow{}
 	for rows.Next() {
-		var r store.ShardLeaseRow
+		var r db.ShardLeaseRow
 		var claimed, expires, last sql.NullTime
 		err := rows.Scan(
 			&r.Purpose,

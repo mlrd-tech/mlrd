@@ -58,7 +58,7 @@ func (d *Duration) JSONMarshal() []byte {
 
 // --------------------------------------------------------------------------
 
-var reEnvVar = regexp.MustCompile(`^\$\{\w+\}$`)
+var EnvVar = regexp.MustCompile(`^\$\{\w+\}$`)
 
 // SetEnvVars replaces "${FOO}" in top-level string and []string fields with
 // env var $FOO unless the field has tag env:"-".
@@ -88,7 +88,7 @@ func SetEnvVars(s any) { // @AI
 			for j := range field.Len() {
 				elem := field.Index(j)
 				val := elem.String()
-				if !reEnvVar.MatchString(val) {
+				if !EnvVar.MatchString(val) {
 					continue
 				}
 				// Extract env var and set field value
@@ -105,7 +105,7 @@ func SetEnvVars(s any) { // @AI
 
 		// Check if field value matches ${WORD} and field can be set
 		val := field.String()
-		if !reEnvVar.MatchString(val) || !field.CanSet() {
+		if !EnvVar.MatchString(val) || !field.CanSet() {
 			continue
 		}
 
@@ -116,21 +116,21 @@ func SetEnvVars(s any) { // @AI
 }
 
 // HiddenString prints and marshals as an empty string unless it's an env var
-// matching /^\${\w+}$/ (e.g. "${PASSWD}"). To assign the real value, it must
-// be explicitly cast like passwd := string(HiddenString).
+// matching /^\${\w+}$/ (e.g. "${PASSWD}") or a file. To assign the real value,
+// it must be explicitly cast like passwd := string(HiddenString).
 type HiddenString string
 
 func (s HiddenString) String() string { return "" }
 
 func (s HiddenString) MarshalJSON() ([]byte, error) {
-	if reEnvVar.MatchString(string(s)) {
+	if EnvVar.MatchString(string(s)) || FileExists(string(s)) {
 		return json.Marshal(string(s))
 	}
 	return []byte(`""`), nil
 }
 
 func (s HiddenString) MarshalYAML() (any, error) {
-	if reEnvVar.MatchString(string(s)) {
+	if EnvVar.MatchString(string(s)) || FileExists(string(s)) {
 		return string(s), nil
 	}
 	return "", nil
@@ -274,4 +274,9 @@ func setValue(dst reflect.Value, src any, path string) error { // @AI
 		return bad()
 	}
 	return nil
+}
+
+func FileExists(filePath string) bool {
+	_, err := os.Stat(filePath)
+	return err == nil
 }

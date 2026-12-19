@@ -13,12 +13,12 @@ import (
 	"time"
 
 	"github.com/mlrd-tech/mlrd/config"
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/limit"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 func (a *API) batchWriteItem(rc requestContext) {
@@ -239,7 +239,7 @@ func (a *API) batchWriteItem(rc requestContext) {
 
 func (a *API) pwrite(ctx context.Context, writes map[string][]ddb.BatchWrite, sqlOnly map[string]bool, redo ddb.Writes) {
 	// Use semaphore to execute SQL and dual writes in limited parallel
-	p := store.NewParallel(a.sys.Limit.Int(limit.BatchWriteParallel))
+	p := db.NewParallel(a.sys.Limit.Int(limit.BatchWriteParallel))
 	timeout := &atomic.Bool{}
 	for tableName, writes := range writes {
 		// Redo all remaining tables on timeout
@@ -268,7 +268,7 @@ func (a *API) pwrite(ctx context.Context, writes map[string][]ddb.BatchWrite, sq
 
 		// Dual write doesn't support batches, so convert each to WriteItem
 		// and write separately (but still in parallel).
-		var failed store.Slice[ddb.BatchWrite] // thread-safe []ddb.BatchWrite
+		var failed db.Slice[ddb.BatchWrite] // thread-safe []ddb.BatchWrite
 		for i := range writes {
 			p.Next()
 			if timeout.Load() {

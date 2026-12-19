@@ -11,7 +11,6 @@ import (
 	"github.com/mlrd-tech/mlrd"
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/mysql"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/test"
 )
 
@@ -26,13 +25,14 @@ func TestShard(t *testing.T) {
 	testTable, tbl := h.TestTable("test")
 	node := test.MySQLNode(testTable)
 	s := mysql.NewShardLease(tbl, node)
-	h.Nil(s.Init(t.Context()))
+	h.Nil(s.Init(t.Context(), h.SQLDDL()))
 
-	defer h.DropTable(s.Table())
+	slTable, _ := s.Table()
+	defer h.DropTable(slTable)
 
 	got, err := s.All(t.Context())
 	h.Nil(err)
-	expect := []store.ShardLeaseRow{}
+	expect := []db.ShardLeaseRow{}
 	h.Equal(got, expect)
 
 	for range 2 {
@@ -42,7 +42,7 @@ func TestShard(t *testing.T) {
 
 	got, err = s.All(t.Context())
 	h.Nil(err)
-	expect = []store.ShardLeaseRow{
+	expect = []db.ShardLeaseRow{
 		{Purpose: "ttl", Shard: "s1"},
 		{Purpose: "ttl", Shard: "s2"},
 	}
@@ -58,11 +58,11 @@ func TestShard(t *testing.T) {
 
 	got, err = s.All(t.Context())
 	h.Nil(err)
-	expect = []store.ShardLeaseRow{
+	expect = []db.ShardLeaseRow{
 		{Purpose: "ttl", Shard: "s1"},
 		{Purpose: "ttl", Shard: "s2"},
 	}
-	i := slices.IndexFunc(expect, func(r store.ShardLeaseRow) bool { return r.Shard == sl1.Shard })
+	i := slices.IndexFunc(expect, func(r db.ShardLeaseRow) bool { return r.Shard == sl1.Shard })
 	if i == -1 || len(got) != len(expect) {
 		t.Fatalf("claimed %+v, got rows %+v, expected s1 or s2", sl1, got)
 	}

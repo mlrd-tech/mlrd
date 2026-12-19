@@ -12,4 +12,15 @@ metrics:
   freq: "1s"
   percentiles: [95, 99]
 table_admin:
-  config_dir: "test/"
+  # Can't test config_dir because it won't exist or have correct permissions;
+  # it has its own test
+  # config_dir: "test/"
+  sql:
+    ddl:
+      username: "ddl"
+      password: "${test1}"
+      type: mysql
+    data:
+      username: "data"
+      password: "${test2}"
+      type: mysql

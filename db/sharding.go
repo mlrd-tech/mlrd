@@ -61,7 +61,7 @@ type ShardLeaser interface {
 	// different mlrd instances can be come out of sync.
 	Refresh(context.Context) error
 
-	Table() string
+	Table() (string, string)
 }
 
 // ShardLease is a time-bounded non-exclusive lease of a shard for a purpose

@@ -18,12 +18,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/expr"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/mlog"
-	"github.com/mlrd-tech/mlrd/store"
 )
 
 const (
@@ -35,12 +35,12 @@ const (
 )
 
 func ownTx(ctx context.Context) bool {
-	_, ok := ctx.Value(store.TxContextKey{}).(*store.Tx)
+	_, ok := ctx.Value(db.TxContextKey{}).(*db.Tx)
 	return !ok
 }
 
-func (s *Store) WriteTrx(ctx context.Context, input *ddb.WriteItem, op byte) (byte, *store.Tx, merr.Error) {
-	tx, _ := ctx.Value(store.TxContextKey{}).(*store.Tx)
+func (s *Store) WriteTrx(ctx context.Context, input *ddb.WriteItem, op byte) (byte, *db.Tx, merr.Error) {
+	tx, _ := ctx.Value(db.TxContextKey{}).(*db.Tx)
 
 	cond := input.Condition != nil
 	onlyRowExists := cond && input.Condition.RowExists && !input.Condition.Other
@@ -92,7 +92,7 @@ func (s *Store) WriteTrx(ctx context.Context, input *ddb.WriteItem, op byte) (by
 	return wType, tx, nil // success: write trx open
 }
 
-func (s *Store) LockRow(ctx context.Context, pk [2]any, write bool) (*store.Tx, merr.Error) {
+func (s *Store) LockRow(ctx context.Context, pk [2]any, write bool) (*db.Tx, merr.Error) {
 	if pk[0] == nil {
 		panic("nil PK[0]")
 	}
@@ -113,7 +113,7 @@ func (s *Store) LockRow(ctx context.Context, pk [2]any, write bool) (*store.Tx, 
 	} else {
 		ms = s.mewlRead
 	}
-	tx, err := store.BeginTx(ctx, s.db, ms, vals)
+	tx, err := db.BeginTx(ctx, s.db, ms, vals)
 	if err != nil {
 		return nil, merr.ErrTrx{
 			Err:       err,
@@ -123,7 +123,7 @@ func (s *Store) LockRow(ctx context.Context, pk [2]any, write bool) (*store.Tx, 
 	return tx, nil
 }
 
-func (s *Store) writedone(werr merr.Error, tx *store.Tx, ownTx bool) merr.Error {
+func (s *Store) writedone(werr merr.Error, tx *db.Tx, ownTx bool) merr.Error {
 	//
 	// DO NOT call this as `defer writedone()`. That evaluates the args
 	// at the point of the defer call. This MUST be called like:
@@ -584,7 +584,7 @@ func (s *Store) DeleteOne(ctx context.Context, input *ddb.WriteItem) (out *ddb.W
 	return // success
 }
 
-func (s *Store) WriteMany(ctx context.Context, writes []ddb.BatchWrite, p store.Parallel) ([]ddb.BatchWrite, merr.Error) {
+func (s *Store) WriteMany(ctx context.Context, writes []ddb.BatchWrite, p db.Parallel) ([]ddb.BatchWrite, merr.Error) {
 	// If not sharded, inserts and deletes could be written as bulk statements,
 	// e.g. INSERT VALUES (...), (...), but currently they're not for
 	// simplicity. This simple code works for both sharded and not sharded,
@@ -615,7 +615,7 @@ func (s *Store) WriteMany(ctx context.Context, writes []ddb.BatchWrite, p store.
 		}
 	}
 
-	var redo store.Slice[ddb.BatchWrite] // thread-safe []ddb.BatchWrite
+	var redo db.Slice[ddb.BatchWrite] // thread-safe []ddb.BatchWrite
 	timeout := &atomic.Bool{}
 	for i := range all {
 		p.Next()
@@ -648,7 +648,7 @@ func (s *Store) WriteMany(ctx context.Context, writes []ddb.BatchWrite, p store.
 	return redo.Slice(), nil
 }
 
-func (s *Store) checkWriteCondition(ctx context.Context, input *ddb.WriteItem, tx *store.Tx) (itemExists bool, werr merr.Error) {
+func (s *Store) checkWriteCondition(ctx context.Context, input *ddb.WriteItem, tx *db.Tx) (itemExists bool, werr merr.Error) {
 	//
 	// USING IMPLICIT RETURN: itemExists, werr
 	//

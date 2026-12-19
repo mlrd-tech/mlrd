@@ -5,6 +5,7 @@ package config
 
 import (
 	"fmt"
+	"os"
 	"time"
 
 	"github.com/mlrd-tech/mlrd/aws"
@@ -25,7 +26,6 @@ type Sys struct {
 	TableAdmin *TableAdmin `yaml:"table_admin,omitempty"`
 	Limit      limit.Set
 	Timeout    map[string]util.Duration `yaml:",omitempty"`
-	Strict     *bool
 }
 
 func NewSys() *Sys {
@@ -38,10 +38,6 @@ func NewSys() *Sys {
 			"data_request":    {S: "2s", D: 2 * time.Second},
 		},
 	}
-}
-
-func (s *Sys) IsStrict() bool {
-	return s.Strict == nil || *s.Strict
 }
 
 // ~~
@@ -103,19 +99,57 @@ func (c *API) Finalize() error {
 	return nil
 }
 
+// TableAdmin defines the access and/or credentials to add and remove tables.
+// For security, it's nil by default. When defined, it's best to use least
+// privilieges: admin can only add/remove tables, and data (user) can only
+// read/write data.
 type TableAdmin struct {
-	AWS       *aws.Account
-	SQL       *db.Node
+	AWS       *AWSAdmin
+	SQL       *SQLAdmin
 	ConfigDir string `yaml:"config_dir"`
+}
+
+type AWSAdmin struct {
+	DDL  aws.Account
+	Data aws.Account
+}
+
+type SQLAdmin struct {
+	DDL  db.Node
+	Data db.Node
 }
 
 func (c *TableAdmin) Finalize() error {
 	util.SetEnvVars(c)
-	util.SetEnvVars(&c.AWS)
-	util.SetEnvVars(&c.SQL)
+	util.SetEnvVars(c.AWS)
+	util.SetEnvVars(c.SQL)
+	if c.AWS == nil && c.SQL == nil {
+		return fmt.Errorf("table_admin: must define sql, aws, or both")
+	}
 	if c.SQL != nil {
-		if err := c.SQL.Finalize("", ff.Set{}); err != nil {
-			return err
+		if c.SQL.Data.Username == "" {
+			return fmt.Errorf("table_admin.sql.data.username must be defined")
+		}
+		if err := c.SQL.DDL.Finalize("", ff.Set{}); err != nil {
+			return fmt.Errorf("table_admin.sql.admin: %s", err)
+		}
+		if err := c.SQL.Data.Finalize("", ff.Set{}); err != nil {
+			return fmt.Errorf("table_admin.sql.data: %s", err)
+		}
+	}
+
+	// Config dir must be writable only by owner: 0700 for write access but
+	// config files are written 0600
+	if dir := c.ConfigDir; dir != "" {
+		fi, err := os.Stat(dir)
+		if err != nil {
+			return fmt.Errorf("table_admin.config_dir: %s", err)
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("table_admin.config_dir %s is not a directory", dir)
+		}
+		if perm := fi.Mode().Perm(); perm&0o077 != 0 {
+			return fmt.Errorf("table_admin.config_dir: %s has permissions %04o, must be accessible only by owner (chmod 700)", dir, perm)
 		}
 	}
 	return nil

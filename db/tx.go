@@ -1,7 +1,7 @@
 // Copyright 2026 17468296 Canada Inc., DBA mlrd.tech
 // SPDX-License-Identifier: Apache-2.0
 
-package store
+package db
 
 import (
 	"context"

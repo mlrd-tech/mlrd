@@ -35,13 +35,13 @@ type Table struct {
 	DDB       *ddb.Table
 	SQL       *db.Config
 	Metrics   *metrics.Config
-	Migration *migration.Config `yaml:"migration,omitempty"    json:",omitempty"`
-	Heartbeat *heartbeat.Config `yaml:"heartbeat,omitempty"    json:",omitempty"`
-	Sharding  *db.Sharding      `yaml:"sharding,omitempty"     json:",omitzero"`
-	Flags     ff.Set            `yaml:"disable,omitempty"      json:",omitempty"`
-	Limit     limit.Set         `yaml:",omitempty"             json:",omitempty"`
-	ReadOnly  bool              `yaml:"read_only"              json:"read_only"`
-	Mode      byte              `yaml:"-"                      json:"-"`
+	Migration *migration.Config `yaml:"migration,omitempty" json:",omitempty"`
+	Heartbeat *heartbeat.Config `yaml:"heartbeat,omitempty" json:",omitempty"`
+	Sharding  *db.Sharding      `yaml:"sharding,omitempty"  json:",omitzero"`
+	Flags     ff.Set            `yaml:"disable,omitempty"   json:",omitempty"`
+	Limit     limit.Set         `yaml:",omitempty"          json:",omitempty"`
+	ReadOnly  bool              `yaml:"read_only"           json:"read_only"`
+	Mode      byte              `yaml:"-"                   json:"-"`
 }
 
 func (c *Table) Finalize(sys *Sys) error {

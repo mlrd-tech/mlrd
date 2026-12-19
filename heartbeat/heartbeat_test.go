@@ -13,10 +13,10 @@ import (
 	"github.com/go-test/deep"
 	"github.com/mlrd-tech/mlrd"
 	"github.com/mlrd-tech/mlrd/config"
+	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ff"
 	"github.com/mlrd-tech/mlrd/heartbeat"
 	"github.com/mlrd-tech/mlrd/mysql"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/test"
 )
 
@@ -75,17 +75,21 @@ func TestBasic(t *testing.T) {
 		online.Store(o)
 	}
 
+	t0 := time.Now()
 	sqlStore := mysql.NewHeartbeat(tbl, *cfg.SQL)
 	hbStore := test.HeartbeatStore{
 		Store: sqlStore,
 	}
+	h.Nil(hbStore.Init(t.Context(), config.MODE_2_SYNC, h.SQLDDL()))
 
-	t0 := time.Now()
 	hb := heartbeat.NewKeeper(tbl.DDB, cfg, hbStore)
 	err := hb.Init(t.Context(), stateFunc, onlineFunc)
 	h.Nil(err)
 
-	defer h.DropTable(hb.Table())
+	// base +  Harness + heartbeat
+	// test -> test1  -> $_hb_test1
+	hbTable, _ := hb.Table()
+	defer h.DropTable(hbTable)
 
 	rows, err := hbStore.All(t.Context())
 	h.Nil(err)
@@ -102,7 +106,7 @@ func TestBasic(t *testing.T) {
 	r1.LastHeartbeat = time.Time{}
 	cr := r1.Created
 	r1.Created = time.Time{}
-	expect := store.HeartbeatRow{
+	expect := db.HeartbeatRow{
 		Id:         mlrd.Id,
 		ConfigStep: config.MODE_2_SYNC, // set from state func -> Init -> store
 		ReadOnly:   true,
@@ -152,7 +156,7 @@ func TestBasic(t *testing.T) {
 	}
 	r2.LastHeartbeat = time.Time{}
 	r2.Created = time.Time{}
-	expect = store.HeartbeatRow{
+	expect = db.HeartbeatRow{
 		Id:          mlrd.Id,
 		ConfigStep:  config.MODE_2_SYNC, // config step is NOT updated! it's static
 		RunningStep: 8,
@@ -173,7 +177,7 @@ func TestBasic(t *testing.T) {
 
 	// Update ts to make it look dead BUT mlrd won't reap itself so row is
 	// still returned
-	q := fmt.Sprintf("UPDATE %s SET ts = NOW() - INTERVAL 20 SECOND", hb.Table())
+	q := fmt.Sprintf("UPDATE %s SET ts = NOW() - INTERVAL 20 SECOND", hbTable)
 	res, err := h.DB.ExecContext(t.Context(), q)
 	h.Nil(err)
 	n, _ := res.RowsAffected()
@@ -184,7 +188,7 @@ func TestBasic(t *testing.T) {
 	tick(reapChan, t)
 	rows, err = hbStore.All(t.Context())
 	h.Nil(err)
-	expect = store.HeartbeatRow{
+	expect = db.HeartbeatRow{
 		Id:          mlrd.Id,
 		ConfigStep:  config.MODE_2_SYNC, // config step is NOT updated! it's static
 		RunningStep: 8,
@@ -196,7 +200,7 @@ func TestBasic(t *testing.T) {
 	}
 
 	// Add another fake dead instance that should be reaped
-	q = fmt.Sprintf("INSERT INTO %s (id,ts) VALUES ('another-id', NOW() - INTERVAL 20 SECOND)", hb.Table())
+	q = fmt.Sprintf("INSERT INTO %s (id,ts) VALUES ('another-id', NOW() - INTERVAL 20 SECOND)", hbTable)
 	res, err = h.DB.ExecContext(t.Context(), q)
 	h.Nil(err)
 	n, _ = res.RowsAffected()
@@ -208,7 +212,7 @@ func TestBasic(t *testing.T) {
 	tick(reapChan, t)
 	rows, err = hbStore.All(t.Context())
 	h.Nil(err)
-	expect = store.HeartbeatRow{
+	expect = db.HeartbeatRow{
 		Id:          mlrd.Id,
 		ConfigStep:  config.MODE_2_SYNC, // config step is NOT updated! it's static
 		RunningStep: 8,
