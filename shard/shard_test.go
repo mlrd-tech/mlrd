@@ -11,8 +11,8 @@ import (
 
 	"github.com/go-test/deep"
 	"github.com/mlrd-tech/mlrd/db"
+	"github.com/mlrd-tech/mlrd/mysql"
 	"github.com/mlrd-tech/mlrd/shard"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/test"
 )
 
@@ -34,10 +34,14 @@ func Test_ShardLeaser_Lease(t *testing.T) {
 	monoShard, err := shard.NewMonoShard(t.Context(), "test", cfg)
 	h.Nil(err)
 
-	lsr, err := shard.NewLeaser(t.Context(), monoShard, tbl, cfg)
+	sls := mysql.NewShardLease(tbl, node)
+	h.Nil(sls.Init(t.Context(), h.SQLDDL()))
+
+	lsr, err := shard.NewLeaser(t.Context(), monoShard, sls, tbl, cfg)
 	h.Nil(err)
 	defer close(lsr.StopChan) // stop background refresh goroutine
-	defer h.DropTable(lsr.Table())
+	slTable, _ := lsr.Table()
+	defer h.DropTable(slTable)
 
 	select {
 	case <-lsr.RefreshedChan:
@@ -70,7 +74,7 @@ func Test_ShardLeaser_Lease(t *testing.T) {
 
 	sl2, err := lsr.Lease(t.Context(), purpose, 101*time.Second)
 	if err == nil || err != db.ErrNoMoreLeases {
-		t.Errorf("got error '%v' on re-lease, expected ErrNoMoreLeases", err)
+		t.Errorf("got error 'dv' on re-lease, expected ErrNoMoreLeases: %s", err)
 	}
 	if sl2.Shard != nil {
 		t.Errorf("got Shard on failed re-lease, expected nil")
@@ -91,7 +95,7 @@ func Test_ShardLeaser_Lease(t *testing.T) {
 	}
 }
 
-func getShards(t *testing.T, store store.ShardLease) []string {
+func getShards(t *testing.T, store db.ShardLeaseStore) []string {
 	all, err := store.All(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -131,10 +135,14 @@ func Test_ShardLeaser_Refresh(t *testing.T) {
 		},
 	}
 
-	lsr, err := shard.NewLeaser(t.Context(), mockShards, tbl, cfg)
+	sls := mysql.NewShardLease(tbl, node)
+	h.Nil(sls.Init(t.Context(), h.SQLDDL()))
+
+	lsr, err := shard.NewLeaser(t.Context(), mockShards, sls, tbl, cfg)
 	h.Nil(err)
 	defer close(lsr.StopChan) // stop background refresh goroutine
-	defer h.DropTable(lsr.Table())
+	slTable, _ := lsr.Table()
+	defer h.DropTable(slTable)
 
 	select {
 	case <-lsr.RefreshedChan:

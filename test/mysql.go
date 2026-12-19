@@ -26,7 +26,7 @@ func MySQLNode(tableName string) db.Node {
 		MaxConn:   3,
 		MaxIdle:   3,
 	}
-	if err := n.Finalize(tableName, ff.Set{}); err != nil {
+	if err := n.Finalize(tableName, ff.Set{ff.SAFE_PASSWORD}); err != nil {
 		panic(err.Error())
 	}
 	return n

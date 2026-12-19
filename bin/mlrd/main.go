@@ -7,6 +7,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"os/user"
@@ -23,8 +24,8 @@ import (
 var (
 	debug     = flag.Bool("debug", false, "debug log level")
 	initcheck = flag.Bool("initcheck", false, "initialize and exit")
-	strict    = flag.Bool("strict", true, "no errors on startup")
 	sysConfig = flag.String("sys", "", "sys config file")
+	schemas   = flag.Bool("schemas", false, "print SQL table schemas and exit")
 	version   = flag.Bool("version", false, "print version and exit")
 )
 
@@ -63,6 +64,11 @@ func main() {
 		os.Exit(1)
 	}
 
+	if *schemas {
+		mlog.L = slog.New(slog.NewTextHandler(os.Stderr, nil))
+		sys.Log.Level = "warn"
+	}
+
 	// Init log subsys first so code can start log.Debug|Info|Warn|Error
 	if err := mlog.Init(sys.Log, *debug); err != nil {
 		fmt.Fprintf(os.Stderr, "error initializing logging: %s\n", err)
@@ -87,6 +93,12 @@ func main() {
 	// Initialize system: tables, clients, SQL stores, etc.
 
 	a := api.NewAPI(mlrd.Ctx, sys, tables)
+
+	if *schemas {
+		a.PrintTables()
+		return
+	}
+
 	apiDone, err := a.Start(*initcheck)
 	if err != nil {
 		tableName := ""

@@ -93,15 +93,14 @@ func TableDef(testTable string, tc *config.Table, mode byte, m *migration.Config
 			WriteCapacityUnits: aws.Int64(5),
 		},
 		GlobalSecondaryIndexes: gsi,
-		Tags: []types.Tag{
-			{
-				Key:   aws.String("mode"),
-				Value: aws.String(config.ModeName[mode]),
-			},
-		},
 	}
 
-	tags := []types.Tag{}
+	tags := []types.Tag{
+		{
+			Key:   aws.String("mode"),
+			Value: aws.String(config.ModeName[mode]),
+		},
+	}
 	if len(tc.Flags) > 0 {
 		tags = append(tags, types.Tag{
 			Key:   aws.String("disable"),

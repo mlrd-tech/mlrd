@@ -17,7 +17,6 @@ import (
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/metrics"
-	"github.com/mlrd-tech/mlrd/store"
 	"github.com/mlrd-tech/mlrd/util"
 )
 
@@ -32,7 +31,7 @@ type Args struct {
 	MigrationConfig *Config
 	DDBTable        *ddb.Table
 	DDBClient       *ddb.Client
-	SQLStore        store.SQL
+	SQLStore        db.DataStore
 	Background      *bg.JobRunner
 	FleetReady      func(context.Context, byte) error
 }
