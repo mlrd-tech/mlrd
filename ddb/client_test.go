@@ -35,7 +35,7 @@ func awsAccount(t *testing.T, cfg string) aws.Account {
 
 // Client.URL is used to proxy requests, so it must be the same endpoint that
 // the client uses, including a custom endpoint.
-func Test_Client_URL_CustomEndpoint(t *testing.T) {
+func Test_Client_URL_CustomEndpoint(t *testing.T) { // @AI [dn]
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"Table":{"TableName":"Albums"}}`)) // DescribeTable
 	}))
@@ -60,7 +60,7 @@ func Test_Client_URL_CustomEndpoint(t *testing.T) {
 	}
 }
 
-func Test_NewCtrlClient_DefaultEndpoint(t *testing.T) {
+func Test_NewCtrlClient_DefaultEndpoint(t *testing.T) { // @AI [dn]
 	_, url, err := ddb.NewCtrlClient(t.Context(), awsAccount(t, ""))
 	if err != nil {
 		t.Fatal(err)
