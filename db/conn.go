@@ -44,7 +44,7 @@ func (c *Config) Finalize(tableName string, flags ff.Set) error {
 
 	for i := range c.Replicas {
 		if err := c.Replicas[i].Finalize(tableName, flags); err != nil {
-			return err
+			return fmt.Errorf("replica[%d]: %s", i, err)
 		}
 	}
 
@@ -88,11 +88,11 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 	util.SetEnvVars(&c.TLS)
 
 	if c.Hostname != "" && c.Socket != "" {
-		return fmt.Errorf("sql.hostname and sql.socket are mutually exclusive (set one or the other)")
+		return fmt.Errorf("hostname and socket are mutually exclusive (set one or the other)")
 	}
 
 	if c.AWS.IAMAuth == false && c.AWS.PasswordSecret == "" && c.Password == "" {
-		return fmt.Errorf("no sql password source set")
+		return fmt.Errorf("no password source set")
 	}
 
 	// SQL table name defaults to DDB table name
@@ -100,7 +100,7 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 		c.TableName = tableName
 	}
 	if c.TableName != "" && !ddb.ValidTableName(c.TableName) {
-		return fmt.Errorf("invalid sql.table_name: %s", c.TableName)
+		return fmt.Errorf("invalid table_name: %s", c.TableName)
 	}
 
 	if c.Username == "" {
@@ -115,7 +115,7 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 		c.Db = DEFAULT_DB
 	}
 	if !ddb.ValidTableName(c.Db) {
-		return fmt.Errorf("invalid sql.db: %s", c.Db)
+		return fmt.Errorf("invalid db name: %s", c.Db)
 	}
 
 	if c.MaxConn == 0 {
@@ -129,7 +129,7 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 	}
 
 	if err := c.TLS.Finalize(); err != nil {
-		return fmt.Errorf("sql.tls: %s", err)
+		return fmt.Errorf("tls: %s", err)
 	}
 
 	if c.Type != "" {
@@ -137,7 +137,7 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 		case MYSQL, POSTGRES:
 			// ok
 		default:
-			return fmt.Errorf("unknown db.Node type: %s", c.Type)
+			return fmt.Errorf("invalid database type: %s", c.Type)
 		}
 	} else {
 		// Try to autodetect node type
@@ -147,7 +147,7 @@ func (c *Node) Finalize(tableName string, flags ff.Set) error {
 		case strings.HasSuffix(c.Hostname, `:5432`), strings.Contains(c.Socket, `postgres`):
 			c.Type = POSTGRES
 		default:
-			return fmt.Errorf("cannot autodetect node type (MySQL or Postgres)")
+			return fmt.Errorf("cannot autodetect database type (MySQL or Postgres)")
 		}
 	}
 

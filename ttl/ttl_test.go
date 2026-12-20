@@ -17,6 +17,7 @@ import (
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/mlog"
+	"github.com/mlrd-tech/mlrd/shard"
 	"github.com/mlrd-tech/mlrd/test"
 	"github.com/mlrd-tech/mlrd/test/dataset"
 	"github.com/mlrd-tech/mlrd/ttl"
@@ -38,10 +39,10 @@ func TestTTL(t *testing.T) {
 	s := test.MockShard{
 		ConnFunc: func(ctx context.Context) (*sql.Conn, error) { return h.DB.Conn(ctx) },
 	}
-	ls := db.ShardLease{Shard: s}
-	var returned db.ShardLease
+	ls := shard.Lease{Shard: s}
+	var returned shard.Lease
 	slr := test.MockShardLeaser{
-		LeaseFunc: func(_ context.Context, purpose string, d time.Duration) (db.ShardLease, error) {
+		LeaseFunc: func(_ context.Context, purpose string, d time.Duration) (shard.Lease, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			ls.Purpose = purpose
@@ -49,7 +50,7 @@ func TestTTL(t *testing.T) {
 			ls.Expires = time.Now().Add(d)
 			return ls, nil
 		},
-		DoneFunc: func(ls db.ShardLease) {
+		DoneFunc: func(ls shard.Lease) {
 			mu.Lock()
 			defer mu.Unlock()
 			returned = ls
@@ -188,11 +189,13 @@ func TestPurgeConditionFails(t *testing.T) { // @AI
 		h.DB.ExecContext(t.Context(), "DELETE FROM "+testTable+" WHERE pk=?", pk)
 		return nil
 	}
-
+	conn, _ := h.DB.Conn(t.Context())
+	defer conn.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 	defer cancel()
-	err := db.Purge(ctx, db.NewTable(*tc.DDB, tc.SQL.Node),
-		test.MockShard{ConnFunc: func(ctx context.Context) (*sql.Conn, error) { return h.DB.Conn(ctx) }},
+	err := db.Purge(ctx,
+		db.NewTable(*tc.DDB, tc.SQL.Node),
+		conn,
 		db.PurgeQuery{
 			Column:     db.KeyColumn{Name: "ttl", Code: ddb.N},
 			Where:      "ttl < UNIX_TIMESTAMP()",

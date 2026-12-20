@@ -121,12 +121,12 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 			// to ensure the deployed mlrd don't all hammer the db at the same
 			// time with TTL deletes
 
-			var shards db.ShardInventory
+			var shards shard.Inventory
 			if tc.Sharding.Method == `mono` {
 				// Mono shard = table not sharded (default). But MonoShard
 				// implements sharding interfaces so all code can presume
 				// sharding and work as-is sharded or not (mono) sharded.
-				mono, err := shard.NewMonoShard(ctx, tableName, tc.Sharding)
+				mono, err := shard.NewMonoShard(ctx, tableName, tc.SQL.Node)
 				if err != nil {
 					return err
 				}
@@ -139,15 +139,12 @@ func (a *API) initTable(ctx context.Context, tc *config.Table) error {
 				}
 			}
 
-			sls := mysql.NewShardLease(td, tc.Sharding.Lease.SQL)
+			sls := mysql.NewShardLease(td, *tc.Sharding.Lease.SQL)
 			if err := sls.Init(ctx, a.sqlDDL); err != nil {
 				return err
 			}
 
-			shardLeaser, err := shard.NewLeaser(ctx, shards, sls, td, tc.Sharding)
-			if err != nil {
-				return err
-			}
+			shardLeaser := shard.NewLeaser(ctx, shards, sls, td)
 			shutdown = append(shutdown, shardLeaser.Stop)
 
 			spec := ttl.Spec{Attribute: tc.DDB.TTL}
@@ -287,7 +284,7 @@ func (a *API) PrintTables() {
 
 		// Shard store (for TTL deletes)
 		if ti.tc.DDB.TTL != "" {
-			s := mysql.NewShardLease(td, ti.tc.Sharding.Lease.SQL)
+			s := mysql.NewShardLease(td, *ti.tc.Sharding.Lease.SQL)
 			_, def := s.Table()
 			fmt.Printf("\n%s\n", def)
 		}

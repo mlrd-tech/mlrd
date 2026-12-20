@@ -5,6 +5,7 @@ package db
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"time"
 
@@ -24,16 +25,10 @@ type PurgeQuery struct {
 	PrimaryKey *ddb.Index
 }
 
-func Purge(ctx context.Context, tbl Table, shard Shard, q PurgeQuery) error {
+func Purge(ctx context.Context, tbl Table, conn *sql.Conn, q PurgeQuery) error {
 	if q.Write == nil {
 		panic("PurgeQuery.Write nil")
 	}
-
-	conn, err := shard.Conn(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
 
 	col := Ident(q.Column.Name)
 	q1 := fmt.Sprintf(`SELECT %s, %s FROM %s WHERE %s ORDER BY %s LIMIT ?`,

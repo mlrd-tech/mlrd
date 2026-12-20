@@ -16,6 +16,7 @@ import (
 	"github.com/mlrd-tech/mlrd/db"
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
+	"github.com/mlrd-tech/mlrd/ff"
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/util"
 )
@@ -81,23 +82,29 @@ type Fence struct {
 	Store *db.Node
 }
 
-func (c *Config) Finalize(db db.Node) error {
+func (c *Config) Finalize(tableName string, flags ff.Set, node db.Node) error {
 	if c.WriteLog.Store == nil {
-		c.WriteLog.Store = &db
+		c.WriteLog.Store = &node
 	}
 	c.WriteLog.KeepTime.Default("20s")
 	c.WriteLog.WatchTime.Default("2m")
+	if err := c.WriteLog.Store.Finalize(tableName, flags); err != nil {
+		return fmt.Errorf("write_log: %s", err)
+	}
 
 	if c.Fence.Store == nil {
-		c.Fence.Store = &db
+		c.Fence.Store = &node
+	}
+	if err := c.Fence.Store.Finalize(tableName, flags); err != nil {
+		return fmt.Errorf("fence: %s", err)
 	}
 
 	if c.Readfill > 100 {
-		return fmt.Errorf("migration.readfill > 100, must be 0-100 (percent)")
+		return fmt.Errorf("readfill > 100, must be 0-100 (percent)")
 	}
 
 	if c.ShadowRead > 100 {
-		return fmt.Errorf("migration.shadow_read > 100, must be 0-100 (percent)")
+		return fmt.Errorf("shadow_read > 100, must be 0-100 (percent)")
 	}
 
 	if c.OfflineLimit.D == 0 {

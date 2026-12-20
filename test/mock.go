@@ -14,6 +14,7 @@ import (
 	"github.com/mlrd-tech/mlrd/expr"
 	"github.com/mlrd-tech/mlrd/heartbeat"
 	"github.com/mlrd-tech/mlrd/mlog"
+	"github.com/mlrd-tech/mlrd/shard"
 )
 
 type MockAliases struct {
@@ -149,23 +150,24 @@ func (m HeartbeatStore) All(ctx context.Context) ([]db.HeartbeatRow, error) {
 // ----------------------------------------------------------------------------
 
 type MockShardLeaser struct {
-	L           db.ShardLeaser
-	LeaseFunc   func(context.Context, string, time.Duration) (db.ShardLease, error)
-	DoneFunc    func(db.ShardLease)
+	L           shard.Leaser
+	LeaseFunc   func(context.Context, string, time.Duration) (shard.Lease, error)
+	DoneFunc    func(shard.Lease)
 	RefreshFunc func(context.Context) error
+	StopFunc    func(context.Context) error
 	TableFunc   func() (string, string)
 }
 
-var _ db.ShardLeaser = MockShardLeaser{}
+var _ shard.Leaser = MockShardLeaser{}
 
-func (m MockShardLeaser) Lease(ctx context.Context, purpose string, d time.Duration) (db.ShardLease, error) {
+func (m MockShardLeaser) Lease(ctx context.Context, purpose string, d time.Duration) (shard.Lease, error) {
 	if m.LeaseFunc != nil {
 		return m.LeaseFunc(ctx, purpose, d)
 	}
 	return m.L.Lease(ctx, purpose, d)
 }
 
-func (m MockShardLeaser) Done(sl db.ShardLease) {
+func (m MockShardLeaser) Done(sl shard.Lease) {
 	if m.LeaseFunc != nil {
 		m.DoneFunc(sl)
 		return
@@ -180,6 +182,13 @@ func (m MockShardLeaser) Refresh(ctx context.Context) error {
 	return m.L.Refresh(ctx)
 }
 
+func (m MockShardLeaser) Stop(ctx context.Context) error {
+	if m.StopFunc != nil {
+		return m.StopFunc(ctx)
+	}
+	return m.L.Stop(ctx)
+}
+
 func (m MockShardLeaser) Table() (string, string) {
 	if m.TableFunc != nil {
 		return m.TableFunc()
@@ -190,12 +199,12 @@ func (m MockShardLeaser) Table() (string, string) {
 // --------------------------------------------------------------------------
 
 type MockShardInventory struct {
-	I           db.ShardInventory
+	I           shard.Inventory
 	RefreshFunc func(context.Context) error
-	ShardsFunc  func() ([]db.Shard, error)
+	ShardsFunc  func() ([]shard.Shard, error)
 }
 
-var _ db.ShardInventory = MockShardInventory{}
+var _ shard.Inventory = MockShardInventory{}
 
 func (m MockShardInventory) Refresh(ctx context.Context) error {
 	if m.RefreshFunc != nil {
@@ -204,7 +213,7 @@ func (m MockShardInventory) Refresh(ctx context.Context) error {
 	return m.I.Refresh(ctx)
 }
 
-func (m MockShardInventory) Shards() ([]db.Shard, error) {
+func (m MockShardInventory) Shards() ([]shard.Shard, error) {
 	if m.ShardsFunc != nil {
 		return m.ShardsFunc()
 	}
@@ -214,12 +223,12 @@ func (m MockShardInventory) Shards() ([]db.Shard, error) {
 // --------------------------------------------------------------------------
 
 type MockShard struct {
-	S        db.Shard
+	S        shard.Shard
 	IdFunc   func() string
 	ConnFunc func(context.Context) (*sql.Conn, error)
 }
 
-var _ db.Shard = MockShard{}
+var _ shard.Shard = MockShard{}
 
 func (m MockShard) Id() string {
 	if m.IdFunc != nil {
