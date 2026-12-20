@@ -16,6 +16,7 @@ import (
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/mlog"
+	"github.com/mlrd-tech/mlrd/shard"
 	"github.com/mlrd-tech/mlrd/util"
 )
 
@@ -52,12 +53,12 @@ type TTL struct {
 	tbl      db.Table
 	readOnly *atomic.Bool
 	purpose  string
-	shards   db.ShardLeaser
+	shards   shard.Leaser
 	pq       db.PurgeQuery
 	freq     time.Duration
 }
 
-func NewTTL(tbl db.Table, readOnly *atomic.Bool, spec Spec, shards db.ShardLeaser, pri *ddb.Index, write func(context.Context, *ddb.WriteItem) merr.Error) *TTL {
+func NewTTL(tbl db.Table, readOnly *atomic.Bool, spec Spec, shards shard.Leaser, pri *ddb.Index, write func(context.Context, *ddb.WriteItem) merr.Error) *TTL {
 	return &TTL{
 		tbl:      tbl,
 		readOnly: readOnly,
@@ -99,7 +100,7 @@ func (ttl *TTL) Run(bgctx context.Context) {
 	// the mlrd fleet already worked on all shards.
 	sl, err := ttl.shards.Lease(ctx, ttl.purpose, ttl.freq)
 	if err != nil {
-		if err == db.ErrNoShardsReady {
+		if err == shard.ErrNoShardsReady {
 			mlog.Warn(mlog.TTL, ttl.tbl.DDB, "no shards ready to work")
 			return // no shards need work
 		}
@@ -107,9 +108,19 @@ func (ttl *TTL) Run(bgctx context.Context) {
 		return
 	}
 	defer func() { ttl.shards.Done(sl) }()
-	err = db.Purge(ctx, ttl.tbl, sl.Shard, ttl.pq)
+
+	// Connect directly to shard
+	conn, err := sl.Shard.Conn(ctx)
 	if err != nil {
-		mlog.Warn(mlog.TTL, ttl.tbl.DDB, "ttl: db.Purge: %s", err)
+		mlog.Warn(mlog.TTL, ttl.tbl.DDB, "Shard.Conn: %s", err)
+		return
+	}
+	defer conn.Close()
+
+	// Purge rows directly on shard
+	err = db.Purge(ctx, ttl.tbl, conn, ttl.pq)
+	if err != nil {
+		mlog.Warn(mlog.TTL, ttl.tbl.DDB, "db.Purge: %s", err)
 		return
 	}
 	sl.OK = true // work complete on this shard, don't re-lease until duration passes

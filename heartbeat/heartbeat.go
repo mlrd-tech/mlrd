@@ -44,10 +44,9 @@ func (c *Config) Finalize(tableName string, flags ff.Set, sqlPrimary db.Node) er
 
 	if c.SQL == nil {
 		c.SQL = &sqlPrimary
-	} else {
-		if err := c.SQL.Finalize(tableName, flags); err != nil {
-			return err
-		}
+	}
+	if err := c.SQL.Finalize(tableName, flags); err != nil {
+		return err
 	}
 	return nil
 }

@@ -21,17 +21,17 @@ type MonoShard struct {
 }
 
 var (
-	_ db.ShardInventory = &MonoShard{}
-	_ db.Shard          = &MonoShard{}
+	_ Inventory = &MonoShard{}
+	_ Shard     = &MonoShard{}
 )
 
-func NewMonoShard(ctx context.Context, tableName string, cfg *db.Sharding) (*MonoShard, error) {
+func NewMonoShard(ctx context.Context, tableName string, node db.Node) (*MonoShard, error) {
 	m := &MonoShard{
 		tableName: tableName,
 	}
 
 	var err error
-	m.db, err = db.ConnectAux(cfg.Lease.SQL, tableName)
+	m.db, err = db.ConnectAux(node, tableName)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,7 @@ func NewMonoShard(ctx context.Context, tableName string, cfg *db.Sharding) (*Mon
 
 // db.ShardInventory methods
 
-func (m *MonoShard) Shards() ([]db.Shard, error)       { return []db.Shard{m}, nil }
+func (m *MonoShard) Shards() ([]Shard, error)          { return []Shard{m}, nil }
 func (m *MonoShard) Refresh(ctx context.Context) error { return nil }
 
 // db.Shard interface methods

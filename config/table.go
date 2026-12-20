@@ -14,6 +14,7 @@ import (
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/migration"
 	"github.com/mlrd-tech/mlrd/mlog"
+	"github.com/mlrd-tech/mlrd/shard"
 	"github.com/mlrd-tech/mlrd/util"
 )
 
@@ -37,7 +38,7 @@ type Table struct {
 	Metrics   *metrics.Config
 	Migration *migration.Config `yaml:"migration,omitempty" json:",omitempty"`
 	Heartbeat *heartbeat.Config `yaml:"heartbeat,omitempty" json:",omitempty"`
-	Sharding  *db.Sharding      `yaml:"sharding,omitempty"  json:",omitzero"`
+	Sharding  *shard.Config     `yaml:"sharding,omitempty"  json:",omitzero"`
 	Flags     ff.Set            `yaml:"disable,omitempty"   json:",omitempty"`
 	Limit     limit.Set         `yaml:",omitempty"          json:",omitempty"`
 	ReadOnly  bool              `yaml:"read_only"           json:"read_only"`
@@ -62,14 +63,14 @@ func (c *Table) Finalize(sys *Sys) error {
 		return fmt.Errorf("table primary key not defined and DDB auto-table (%s) disabled; define the primary key in the table config file, or enable auto-table", ff.DDB_AUTO_TABLE)
 	}
 	if err := c.DDB.Finalize(c.Flags); err != nil {
-		return err
+		return fmt.Errorf("ddb: %s", err)
 	}
 
 	// -- SQL ---------------------------------------------------------------
 	var sqlPrimary db.Node
 	if c.SQL != nil {
 		if err := c.SQL.Finalize(tableName, c.Flags); err != nil {
-			return err
+			return fmt.Errorf("sql: %s", err)
 		}
 		sqlPrimary = c.SQL.Node // copy
 	}
@@ -80,7 +81,7 @@ func (c *Table) Finalize(sys *Sys) error {
 		mlog.Debug(mlog.INIT, tableName, "metrics: sys")
 	} else {
 		if err := c.Metrics.Finalize(); err != nil {
-			return err
+			return fmt.Errorf("metrics: %s", err)
 		}
 		mlog.Debug(mlog.INIT, tableName, "metrics: %v", *c.Metrics)
 	}
@@ -91,8 +92,8 @@ func (c *Table) Finalize(sys *Sys) error {
 			return fmt.Errorf("migration config requires sql config (sql not defined)")
 		}
 
-		if err := c.Migration.Finalize(sqlPrimary); err != nil {
-			return err
+		if err := c.Migration.Finalize(tableName, c.Flags, sqlPrimary); err != nil {
+			return fmt.Errorf("migration: %s", err)
 		}
 
 		mode, ok := MigrationStep[c.Migration.Step]
@@ -122,20 +123,17 @@ func (c *Table) Finalize(sys *Sys) error {
 	// -- Heartbeat ---------------------------------------------------------
 	if c.Heartbeat != nil {
 		if err := c.Heartbeat.Finalize(tableName, c.Flags, sqlPrimary); err != nil {
-			return err
+			return fmt.Errorf("heartbeat: %s", err)
 		}
 	}
 
 	// -- Sharding ----------------------------------------------------------
 	if c.Mode != MODE_0_DDB {
 		if c.Sharding == nil {
-			c.Sharding = &db.Sharding{
-				Method: `mono`,
-				Lease:  db.Lease{SQL: sqlPrimary},
-			}
+			c.Sharding = &shard.Config{} // defaults to mono shard
 		}
-		if err := c.Sharding.Finalize(); err != nil {
-			return err
+		if err := c.Sharding.Finalize(tableName, c.Flags, sqlPrimary); err != nil {
+			return fmt.Errorf("sharding: %s", err)
 		}
 	}
 

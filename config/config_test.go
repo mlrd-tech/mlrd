@@ -19,6 +19,7 @@ import (
 	"github.com/mlrd-tech/mlrd/metrics"
 	"github.com/mlrd-tech/mlrd/migration"
 	"github.com/mlrd-tech/mlrd/mlog"
+	"github.com/mlrd-tech/mlrd/shard"
 	"github.com/mlrd-tech/mlrd/test"
 	"github.com/mlrd-tech/mlrd/util"
 )
@@ -108,10 +109,10 @@ func Test_TableConfig_Albums(t *testing.T) {
 				},
 			},
 			Metrics: &sys.Metrics,
-			Sharding: &db.Sharding{
+			Sharding: &shard.Config{
 				Method: `mono`,
-				Lease: db.Lease{
-					SQL: sqlConfig.Node,
+				Lease: shard.LeaseConfig{
+					SQL: &sqlConfig.Node,
 				},
 			},
 			Flags: ff.Set{"safe-password"},

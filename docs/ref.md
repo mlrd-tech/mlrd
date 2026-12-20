@@ -45,6 +45,14 @@ mlrd is _not_ designed, intended, or supported as/with:
 
 Regarding the last point: mlrd is designed to be run by another (custom) service container; mlrd/bin/main.go demonstrates how to boot and run the mlrd API.
 
+## Creating Tables on Other Servers
+
+`table_admin.sql.ddl` creates tables only on the server it connects to, which must be the data table server.
+If `heartbeat.sql` or `sharding.lease.sql` is a different server, create those tables manually before starting mlrd: run `mlrd --schemas <table config>` to print the definitions.
+The database name must be the same as for the data table.
+
+`DeleteTable` drops only the data table.
+
 ## Expressions
 
 |Op                |Cond |Filter |Key |Project |Update |

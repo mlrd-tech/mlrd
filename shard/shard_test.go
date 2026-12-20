@@ -26,20 +26,14 @@ func Test_ShardLeaser_Lease(t *testing.T) {
 
 	_, tbl := h.TestTable("test")
 	node := test.MySQLNode(tbl.DDB)
-	cfg := &db.Sharding{
-		Method: `mono`,
-		Lease:  db.Lease{SQL: node},
-	}
-
-	monoShard, err := shard.NewMonoShard(t.Context(), "test", cfg)
+	monoShard, err := shard.NewMonoShard(t.Context(), "test", node)
 	h.Nil(err)
 
 	sls := mysql.NewShardLease(tbl, node)
 	h.Nil(sls.Init(t.Context(), h.SQLDDL()))
 
-	lsr, err := shard.NewLeaser(t.Context(), monoShard, sls, tbl, cfg)
-	h.Nil(err)
-	defer close(lsr.StopChan) // stop background refresh goroutine
+	lsr := shard.NewLeaser(t.Context(), monoShard, sls, tbl)
+	defer lsr.Stop(context.Background()) // stop background refresh goroutine
 	slTable, _ := lsr.Table()
 	defer h.DropTable(slTable)
 
@@ -73,7 +67,7 @@ func Test_ShardLeaser_Lease(t *testing.T) {
 	}
 
 	sl2, err := lsr.Lease(t.Context(), purpose, 101*time.Second)
-	if err == nil || err != db.ErrNoMoreLeases {
+	if err == nil || err != shard.ErrNoMoreLeases {
 		t.Errorf("got error 'dv' on re-lease, expected ErrNoMoreLeases: %s", err)
 	}
 	if sl2.Shard != nil {
@@ -117,18 +111,14 @@ func Test_ShardLeaser_Refresh(t *testing.T) {
 
 	_, tbl := h.TestTable("test")
 	node := test.MySQLNode(tbl.DDB)
-	cfg := &db.Sharding{
-		Method: `mono`,
-		Lease:  db.Lease{SQL: node},
-	}
 
 	s1 := test.MockShard{IdFunc: func() string { return "s1" }}
 	s2 := test.MockShard{IdFunc: func() string { return "s2" }}
-	shards := []db.Shard{s1}
+	shards := []shard.Shard{s1}
 	mu := &sync.Mutex{}
 	mockShards := test.MockShardInventory{
 		RefreshFunc: func(context.Context) error { return nil },
-		ShardsFunc: func() ([]db.Shard, error) {
+		ShardsFunc: func() ([]shard.Shard, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			return shards, nil
@@ -138,9 +128,8 @@ func Test_ShardLeaser_Refresh(t *testing.T) {
 	sls := mysql.NewShardLease(tbl, node)
 	h.Nil(sls.Init(t.Context(), h.SQLDDL()))
 
-	lsr, err := shard.NewLeaser(t.Context(), mockShards, sls, tbl, cfg)
-	h.Nil(err)
-	defer close(lsr.StopChan) // stop background refresh goroutine
+	lsr := shard.NewLeaser(t.Context(), mockShards, sls, tbl)
+	defer lsr.Stop(context.Background()) // stop background refresh goroutine
 	slTable, _ := lsr.Table()
 	defer h.DropTable(slTable)
 
@@ -184,7 +173,7 @@ func Test_ShardLeaser_Refresh(t *testing.T) {
 	// Remove s1 before it's job is done, so it shouldn't be deleted becuase
 	// the job still holds a claim
 	mu.Lock()
-	shards = []db.Shard{s2}
+	shards = []shard.Shard{s2}
 	mu.Unlock()
 
 	lsr.Refresh(t.Context())
