@@ -387,6 +387,21 @@ func TestProjection(t *testing.T) {
 			`item->'$."x"' v0, item->'$."a".M."b"' v1, item->'$."a".M."c"' v2`,
 			[]any{`{"S":"xVal"}`, `{"S":"abVal"}`, `{"S":"acVal"}`},
 		},
+
+		{
+			testitem, "Title.x", // invalid but shouldn't panic
+			ddb.Item{},
+			ddb.Item{"Title": {ddb.QM, ddb.Item{}}},
+			`item->'$."Title".M."x"' v0`,
+			nil,
+		},
+		{
+			testitem, "sublist[0].x", // invalid but shouldn't panic
+			ddb.Item{},
+			ddb.Item{"sublist": {ddb.QL, []ddb.Value{{ddb.QM, ddb.Item{}}}}},
+			`item->'$."sublist".L[0].M."x"' v0`,
+			nil,
+		},
 	}
 	aliases := test.MockAliases{
 		Attribs: test.Alias("#dotname", "not.ideal"),

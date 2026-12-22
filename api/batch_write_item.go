@@ -261,8 +261,10 @@ func (a *API) pwrite(ctx context.Context, writes map[string][]ddb.BatchWrite, sq
 				mlog.Warn(mlog.TABLE, tableName, "batch write error: %v; redo all %d writes", err, len(writes))
 			} else if len(failed) > 0 {
 				redo[tableName] = failed
+				tbl.tm.IncN(metrics.ItemsWritten, len(writes)-len(failed))
+			} else {
+				tbl.tm.IncN(metrics.ItemsWritten, len(writes))
 			}
-			tbl.tm.IncN(metrics.ItemsWritten, len(writes)-len(failed))
 			continue
 		}
 

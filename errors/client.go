@@ -82,13 +82,12 @@ func BadRequest(b byte, tableName, msg string) ErrBadRequest {
 
 type ErrExpr struct {
 	Type string // expr.{COND|FILTER|KEY|PROJ|UPDATE}
-	Expr string // expression string from client
-	SQL  bool   // true on expr->SQL translation
+	Expr string // expression string from client, or empty on legacy params
 	Err  error
 }
 
 func (e ErrExpr) Error() string {
-	return fmt.Sprintf("%v: '%s': %v", e.Type, e.Expr, e.Err)
+	return fmt.Sprintf("invalid %s expression: %s: %v", e.Type, e.Expr, e.Err)
 }
 
 func (e ErrExpr) Meta() Meta {

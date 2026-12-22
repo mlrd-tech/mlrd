@@ -427,3 +427,18 @@ func Test_InternalWrite(t *testing.T) {
 	err := h.API.InternalWrite(t.Context(), del)
 	h.Nil(err)
 }
+
+func Test_Bad_Expressions(t *testing.T) {
+	h := &test.Harness{
+		Test: t,
+		Mode: config.MODE_5_SQL,
+	}
+	h.Init(dataset.Albums1)
+	albums := dataset.Albums1.TableName
+
+	h.ReturnsError(h.ClientError)
+	h.Scan(albums, test.WithFilter("foo"))
+
+	h.ReturnsError(h.ClientError)
+	h.Scan(albums, test.WithProjection("foo,,bar"))
+}

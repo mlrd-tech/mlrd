@@ -36,7 +36,7 @@ type Update struct {
 
 func SQLUpdate(e *ddb.Expr, nv ddb.NameValue, idxer ddb.Indexer, snapshot bool, number string) (Update, error) {
 	if e == nil || len(e.Tokens) < 2 {
-		return Update{}, fmt.Errorf("invalid update expression: nil or less than 2 tokens")
+		return Update{}, fmt.Errorf("nil or less than 2 tokens")
 	}
 	tokens := e.Tokens
 	upd := &updateExpr{
@@ -161,7 +161,7 @@ func (upd *updateExpr) remove(itemRef string, paths []expr.Token) (string, error
 		return itemRef, nil
 	}
 	if len(paths) < 1 {
-		return "", fmt.Errorf("invalid REMOVE") // lexer bug?
+		return "", fmt.Errorf("invalid REMOVE: zero paths") // lexer bug?
 	}
 	onlyPaths := make([]expr.Token, 0, max(1, len(paths)/2))
 	for i := range paths {
@@ -245,7 +245,7 @@ func (upd *updateExpr) set(itemRef string, values []expr.Token) (string, error) 
 		return itemRef, nil
 	}
 	if len(values) < 3 { // minimum valid expression: p = a
-		return "", fmt.Errorf("invalid SET") // lexer bug?
+		return "", fmt.Errorf("SET: %d tokens, must be at least 3", len(values)) // lexer bug?
 	}
 
 	/*
@@ -292,12 +292,12 @@ func (upd *updateExpr) set(itemRef string, values []expr.Token) (string, error) 
 		// Must be path according to DDB grammar
 		path := values[first]
 		if path.Type != expr.Path {
-			return "", fmt.Errorf("%s is not a path (tokens: %v)", path.Value, values)
+			return "", fmt.Errorf("SET: got %s, expected a path", path)
 		}
 		// Must be = according to DDB grammar
 		op := values[first+1]
 		if op.Type != expr.Equal {
-			return "", fmt.Errorf("invalid op: '%s', expected '='", op.Value)
+			return "", fmt.Errorf("SET: got %s, expected =", op)
 		}
 
 		upd.modifies(path)
@@ -329,12 +329,12 @@ func (upd *updateExpr) set(itemRef string, values []expr.Token) (string, error) 
 			case expr.Value:
 				val := upd.nv.Value(op)
 				if keyCode != ddb.ZERO && val.Code != keyCode {
-					return "", fmt.Errorf("key column and value code mismatch: %s != %s", keyCode, val.Code)
+					return "", fmt.Errorf("SET: key column and value code mismatch: %s != %s", keyCode, val.Code)
 				}
 
 				if binary {
 					if val.Code != ddb.N {
-						return "", fmt.Errorf("value %s type %s, should be N for add/subtract", op.Value, val.Code)
+						return "", fmt.Errorf("SET: value %s type %s, should be N for add/subtract", op.Value, val.Code)
 					}
 					p, r, err := Value(val, upd.number)
 					if err != nil {
@@ -365,7 +365,7 @@ func (upd *updateExpr) set(itemRef string, values []expr.Token) (string, error) 
 				case "list_append":
 					if binary {
 						// list_append now allowed in numeric op:
-						return "", fmt.Errorf("%s not valid in binary SET action", op.Value)
+						return "", fmt.Errorf("SET: %s not valid in binary SET action", op.Value)
 					}
 
 					// SET d = list_append(v1, v2)
@@ -381,14 +381,14 @@ func (upd *updateExpr) set(itemRef string, values []expr.Token) (string, error) 
 					value += s
 					n += con
 				default:
-					return "", fmt.Errorf("%s not valid in SET", op.Value)
+					return "", fmt.Errorf("SET: %s not valid in SET", op.Value)
 				}
 			case expr.PlusMinus:
 				value += " " + op.Value + " "
 			case expr.LeftParentheses, expr.RightParentheses:
 				value += op.Value
 			default:
-				return "", fmt.Errorf("invalid operand: %s (tokens: %v)", op.Value, values)
+				return "", fmt.Errorf("SET: invalid operand: %s", op)
 			}
 		}
 		if binary {

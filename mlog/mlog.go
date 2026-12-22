@@ -30,6 +30,12 @@ const (
 	ldebug = 0
 )
 
+func init() {
+	for i := range subsysCount {
+		subsysLevel[i] = linfo // default INFO for all subsys
+	}
+}
+
 type Config struct {
 	File   string
 	Text   bool
@@ -84,20 +90,11 @@ func Init(cfg Config, debug bool) error {
 		return nil
 	}
 
-	// Set default level if given, else boot=info, rest=warn
+	// Set default level if given
 	if cfg.Level != "" {
 		d := levelNo(cfg.Level)
 		for i := range n {
 			subsysLevel[i] = d
-		}
-	} else {
-		for i := range n {
-			switch i {
-			case int(INIT):
-				subsysLevel[i] = linfo
-			default:
-				subsysLevel[i] = lwarn
-			}
 		}
 	}
 
@@ -166,9 +163,7 @@ func ll(level slog.Level, subsys, tableName, f string, v ...any) {
 	)
 }
 
-// Print implements go-sql-driver/mysql.Logger interface.
-
-type driver struct{}
+type driver struct{} // implements go-sql-driver/mysql.Logger interface
 
 var MySQLDriver driver
 

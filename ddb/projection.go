@@ -28,7 +28,8 @@ const (
 	PR_NONE           byte = iota
 	PR_MISSING_ATTRIB      // _, ok = item[a] but ok == false
 	PR_SRC_NOT_LIST        // a[0] but item[a] isn't a List
-	PR_SRC_NOT_MAP         // a.b but item[a] isn't a Map
+	PR_SRC_NOT_MAP         // a.b but item[a] isn't a Map in src
+	PR_DST_NOT_MAP         // a.b but item[a] isn't a Map in dst
 	PR_LIST_OOB            // a[5] but len(item[a]) < 5
 	PR_NO_LIST_MAP
 )
@@ -148,7 +149,10 @@ func (p *Projection) Prepare(item Item, idxr Indexer) (string, []ValueScanner, e
 					dstList = nil
 				} else {
 					if p, ok := (*itemPtr)[la]; ok {
-						m := p.Data.(Item)
+						m, ok := p.Data.(Item)
+						if !ok {
+							return "", nil, fmt.Errorf("%s.%s is not a map: %T", la, segment.Value, p.Data)
+						}
 						itemPtr = &m
 					} else {
 						nextItem := Item{}
@@ -229,6 +233,7 @@ PATH:
 		var srcVal Value
 		var dstList *ListValue
 		var pathId string
+		var ok bool
 
 		for i := 0; i < len(pseg); i++ {
 			segment := pseg[i]
@@ -244,8 +249,8 @@ PATH:
 
 				// Is src a list at this path?
 				if srcL, ok = srcPtr[la].Data.([]Value); !ok {
+					mlog.Warn(mlog.EXPR, "", "%s.%s is not a list", la, segment.Value)
 					if report {
-						mlog.Warn(mlog.EXPR, "", "%s is not a list", la)
 						pr = append(pr, ProjectionReport{PR_SRC_NOT_LIST, fmt.Sprintf("%s is not a list", la)})
 					}
 					continue PATH
@@ -278,7 +283,7 @@ PATH:
 						lvm = dstList.Sublist
 						srcL, ok = srcVal.Data.([]Value)
 						if !ok {
-							mlog.Warn(mlog.EXPR, "", "%s is not a sublist", la)
+							mlog.Warn(mlog.EXPR, "", "%s.%s is not a sublist", la, segment.Value)
 							if report {
 								pr = append(pr, ProjectionReport{PR_SRC_NOT_LIST, fmt.Sprintf("%s is not a sublist", la)})
 							}
@@ -306,8 +311,11 @@ PATH:
 					if v := dstList.List[dstList.Index]; v.Code != ZERO {
 						sameItem, ok := v.Data.(Item)
 						if !ok {
-							mlog.Warn(mlog.EXPR, "", "%s is not a list", la)
-							pr = append(pr, ProjectionReport{PR_SRC_NOT_MAP, fmt.Sprintf("%s[%d] is not a map", la, dstList.Index)})
+							msg := fmt.Sprintf("dst %s[%d].%s is not a map", la, dstList.Index, segment.Value)
+							mlog.Warn(mlog.EXPR, "", "%s", msg)
+							if report {
+								pr = append(pr, ProjectionReport{PR_DST_NOT_MAP, msg})
+							}
 							continue PATH
 						}
 						dstPtr = sameItem
@@ -316,17 +324,41 @@ PATH:
 						(dstList.List)[dstList.Index] = Value{Code: QM, Data: newItem}
 						dstPtr = newItem
 					}
+					srcPtr, ok = srcVal.Data.(Item)
+					if !ok {
+						msg := fmt.Sprintf("src %s[%d].%s is not a map", la, dstList.Index, segment.Value)
+						mlog.Warn(mlog.EXPR, "", "%s", msg)
+						if report {
+							pr = append(pr, ProjectionReport{PR_SRC_NOT_MAP, msg})
+						}
+						continue PATH
+					}
 					dstList = nil
-					srcPtr = srcVal.Data.(Item)
 				} else { // a.b
 					if p, ok := dstPtr[la]; ok { // Map at b exist
-						dstPtr = p.Data.(Item)
+						dstPtr, ok = p.Data.(Item)
+						if !ok {
+							msg := fmt.Sprintf("dst %s.%s is not a map", la, segment.Value)
+							mlog.Warn(mlog.EXPR, "", "%s", msg)
+							if report {
+								pr = append(pr, ProjectionReport{PR_DST_NOT_MAP, msg})
+							}
+							continue PATH
+						}
 					} else { // create Map, add b
 						nextItem := Item{}
 						dstPtr[la] = Value{Code: QM, Data: nextItem}
 						dstPtr = nextItem
 					}
-					srcPtr = srcPtr[la].Data.(Item)
+					srcPtr, ok = srcPtr[la].Data.(Item)
+					if !ok {
+						msg := fmt.Sprintf("src %s.%s is not a map", la, segment.Value)
+						mlog.Warn(mlog.EXPR, "", "%s", msg)
+						if report {
+							pr = append(pr, ProjectionReport{PR_SRC_NOT_MAP, msg})
+						}
+						continue PATH
+					}
 				}
 			}
 
