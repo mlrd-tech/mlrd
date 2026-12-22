@@ -665,7 +665,6 @@ func (s *Store) checkWriteCondition(ctx context.Context, input *ddb.WriteItem, t
 		condSQL, condParams, err := SQLCondition(input.Condition.Expr, input, s.k2c, s.storage.Number)
 		if err != nil {
 			werr = merr.ErrExpr{
-				SQL:  true,
 				Type: expr.COND,
 				Expr: input.Condition.Expr.Expr,
 				Err:  err,

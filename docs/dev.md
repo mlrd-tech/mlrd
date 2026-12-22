@@ -13,6 +13,14 @@ AI code and contributions are welcome when these two requirements are met:
 As a database product, mlrd maintains an extremely high bar because the world relies on databases and yet almost no one ever questions (or even looks at) database results--they're simply presumed to be correct.
 In a word, database are _foundational_.
 
+## Code Style
+
+- Follow _A Philosophy of Software Design_: narrow and deep interfaces/APIs
+- Avoid small helper functions; prefer inline code especially when it's used in only one place
+- Always test through public API (methods, fields, etc.), `package db_test` not `package db`
+- Prefer end-to-end (full request) tests via `api` package
+- Read down the left: normal and/or expected code flow keeps left (not indented)
+
 ## Testing
 
 First install the duck pond: Docker containers with MySQL, DynamoDB Local, and more.

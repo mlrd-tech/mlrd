@@ -462,7 +462,6 @@ func (s *Store) Select(ctx context.Context, sq *ddb.Select) (db.ResultSet, merr.
 		where, vals, err := SQLCondition(sq.KeyCond, sq, s.k2c, s.storage.Number)
 		if err != nil {
 			return res, merr.ErrExpr{
-				SQL:  true,
 				Type: expr.KEY,
 				Expr: sq.KeyCond.Expr,
 				Err:  err,
@@ -479,7 +478,6 @@ func (s *Store) Select(ctx context.Context, sq *ddb.Select) (db.ResultSet, merr.
 		condSQL, condParams, err := SQLCondition(sq.Filter, sq, s.k2c, s.storage.Number)
 		if err != nil {
 			return res, merr.ErrExpr{
-				SQL:  true,
 				Type: expr.FILTER,
 				Expr: sq.Filter.Expr,
 				Err:  err,

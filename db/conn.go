@@ -270,7 +270,7 @@ func connect(cfg Node, tableName string, dataConn bool) (*sql.DB, error) {
 		tlsCfg := cfg.TLS // safe to copy
 		if net == "unix" {
 			tlsCfg.SkipVerify = true
-		} else {
+		} else if tlsCfg.ServerName == "" {
 			tlsCfg.ServerName = portSuffix.ReplaceAllString(addr, "")
 		}
 

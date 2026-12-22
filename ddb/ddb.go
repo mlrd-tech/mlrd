@@ -86,3 +86,19 @@ func SelectValues(s string) types.Select {
 	// so this is the real default
 	return ""
 }
+
+// nilstr returns nil if s is empty, else returns s. DDB *string parameters
+// require nil not "".
+func nilstr(s *string) *string {
+	if *s == "" {
+		return nil
+	}
+	return s
+}
+
+func str(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}

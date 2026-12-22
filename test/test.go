@@ -44,7 +44,8 @@ func init() {
 	SysConfig = config.NewSys()
 	SysConfig.Metrics = metrics.Default()
 	SysConfig.Log = mlog.Config{
-		Text: true,
+		Text:  true,
+		Level: "warn",
 		Subsys: map[string]string{
 			mlog.INIT.String(): "warn",  // too noisy in tests
 			mlog.API.String():  "error", // too noisy in tests

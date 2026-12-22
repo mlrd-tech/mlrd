@@ -143,7 +143,7 @@ func (i *WriteItem) ParseExpressions(pk, sk string) ([]metrics.CounterType, merr
 	var err error
 	i.Condition, err = NewCondition(i.ConditionExpression, &lc, i, pk, sk)
 	if err != nil {
-		return nil, merr.ErrExpr{Type: expr.COND, Err: err}
+		return nil, merr.ErrExpr{Type: expr.COND, Expr: i.ConditionExpression, Err: err}
 	}
 	if i.Condition != nil && legacyCond {
 		m = append(m, metrics.LegacyExprCond)
@@ -167,7 +167,7 @@ func (i *WriteItem) ParseExpressions(pk, sk string) ([]metrics.CounterType, merr
 
 	i.Update, err = NewUpdate(i.UpdateExpression, i, pk, sk)
 	if err != nil {
-		return nil, merr.ErrExpr{Type: expr.UPDATE, Err: err}
+		return nil, merr.ErrExpr{Type: expr.UPDATE, Expr: i.UpdateExpression, Err: err}
 	}
 	if i.Update != nil && legacyUpdate {
 		m = append(m, metrics.LegacyExprUpdate)
@@ -338,13 +338,4 @@ func NewBatchWriteItemOutput(v *dynamodb.BatchWriteItemOutput) *BatchWriteItemOu
 		i.UnprocessedItems[tableName] = redo
 	}
 	return i
-}
-
-// nilstr returns nil if s is empty, else returns s. DDB *string parameters
-// require nil not "".
-func nilstr(s *string) *string {
-	if *s == "" {
-		return nil
-	}
-	return s
 }

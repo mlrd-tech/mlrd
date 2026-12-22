@@ -94,7 +94,7 @@ func SQLCondition(e *ddb.Expr, nv ddb.NameValue, idxer ddb.Indexer, number strin
 	*/
 
 	if e == nil || len(e.Tokens) < 2 {
-		return "", nil, fmt.Errorf("invalid condition expression: nil or less than 2 tokens")
+		return "", nil, fmt.Errorf("nil or less than 2 tokens")
 	}
 	tokens := e.Tokens
 	cond := &conditionExpr{
@@ -158,7 +158,7 @@ func SQLCondition(e *ddb.Expr, nv ddb.NameValue, idxer ddb.Indexer, number strin
 		nTokens := last - first
 		args := tokens[first:last]
 		if nTokens < 2 {
-			return "", nil, fmt.Errorf("invalid condition: less than 2 tokens: %s (%d:%d)", args, first, last)
+			return "", nil, fmt.Errorf("less than 2 tokens: %s (%d:%d)", args, first, last)
 		}
 
 		if binary {
@@ -266,11 +266,11 @@ func (cond *conditionExpr) funcToSQL(tFunc expr.Token, args []expr.Token) (strin
 		// why the check for code == S.
 		val := cond.nv.Value(args[1])
 		if val.Code != ddb.S {
-			return "", fmt.Errorf("invalid value code for attribute_type, must be S")
+			return "", fmt.Errorf("invalid value code %s for attribute_type, must be S", val)
 		}
 		t := ddb.NewCode(val.Data.(string))
 		if t == ddb.ZERO {
-			return "", fmt.Errorf("invalid value string for attribute_type, must be a valid data type")
+			return "", fmt.Errorf("invalid value string '%s' for attribute_type, must be a valid data type", val.Data.(string))
 		}
 		return "JSON_CONTAINS_PATH(item, 'one', '" + jp + "." + t.String() + "')", nil
 	case "begins_with":
@@ -288,7 +288,7 @@ func (cond *conditionExpr) funcToSQL(tFunc expr.Token, args []expr.Token) (strin
 			val, _ := cond.path(args[0], val.Code)
 			return fmt.Sprintf("LEFT(%s, %d) = %s", val, len(b.([]byte)), p), nil
 		default:
-			return "", fmt.Errorf("begins_with value not string or binary")
+			return "", fmt.Errorf("begins_with value %s not string or binary", val)
 		}
 	case "contains": // @AI [dn]
 		// What contains matches depends on the value type:
@@ -347,7 +347,7 @@ func (cond *conditionExpr) funcToSQL(tFunc expr.Token, args []expr.Token) (strin
 		return fmt.Sprintf(sizeQuery, jp, jp, jp, jp), nil
 	}
 
-	return "", fmt.Errorf("function %s not allowed in condition expression", tFunc.Value)
+	return "", fmt.Errorf("function %s not allowed", tFunc.Value)
 }
 
 // typeMismatch adds SQL TRUE for <> (notEqual) else FALSE when the operands
@@ -388,7 +388,7 @@ func (cond *conditionExpr) binaryOp(args []expr.Token) error {
 				return fmt.Errorf("cannot use function %s in binary operation", a.Value)
 			}
 			if i+1 > len(args) {
-				return fmt.Errorf("invalid condition: no path after size()") // lexer bug
+				return fmt.Errorf("no path after size()") // lexer bug
 			}
 			i += 1 // skip over size arg
 			sizeFunc = true

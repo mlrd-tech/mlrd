@@ -55,7 +55,7 @@ func (i *GetItemInput) Aliases() map[string]string {
 func (i *GetItemInput) ParseProjection() (bool, merr.Error) {
 	p, lt, err := NewProjection(i.ProjectionExpression, i.AttributesToGet, i)
 	if err != nil {
-		return false, merr.ErrExpr{Type: expr.PROJ, Err: err}
+		return false, merr.ErrExpr{Type: expr.PROJ, Expr: str(i.ProjectionExpression), Err: err}
 	}
 	if p != nil {
 		i.Projection = p
@@ -125,7 +125,7 @@ func (i *BatchItems) Aliases() map[string]string {
 func (i *BatchItems) ParseProjection() (bool, merr.Error) {
 	p, lt, err := NewProjection(i.ProjectionExpression, i.AttributesToGet, i)
 	if err != nil {
-		return false, merr.ErrExpr{Type: expr.PROJ, Err: err}
+		return false, merr.ErrExpr{Type: expr.PROJ, Expr: str(i.ProjectionExpression), Err: err}
 	}
 	if p != nil {
 		i.Projection = p
@@ -288,7 +288,7 @@ func (i *Select) ParseExpressions(idx *Index) ([]metrics.CounterType, merr.Error
 	// Projection
 	p, lt, err := NewProjection(i.ProjectionExpression, i.AttributesToGet, i)
 	if err != nil {
-		return nil, merr.ErrExpr{Type: expr.PROJ, Err: err}
+		return nil, merr.ErrExpr{Type: expr.PROJ, Expr: str(i.ProjectionExpression), Err: err}
 	}
 	if p != nil {
 		i.Projection = p
@@ -320,7 +320,7 @@ func (i *Select) ParseExpressions(idx *Index) ([]metrics.CounterType, merr.Error
 	}
 	i.KeyCond, err = NewKeyCondition(i.KeyConditionExpression, idx, &lcKey, i)
 	if err != nil {
-		return nil, &merr.ErrExpr{Type: expr.KEY, Err: err}
+		return nil, &merr.ErrExpr{Type: expr.KEY, Expr: i.KeyConditionExpression, Err: err}
 	}
 	if i.KeyCond != nil && i.KeyCond.Legacy {
 		m = append(m, metrics.LegacyExprKey)
@@ -342,7 +342,7 @@ func (i *Select) ParseExpressions(idx *Index) ([]metrics.CounterType, merr.Error
 	}
 	i.Filter, err = NewFilter(i.FilterExpression, &lcFilter, i)
 	if err != nil {
-		return nil, &merr.ErrExpr{Type: expr.FILTER, Err: err}
+		return nil, &merr.ErrExpr{Type: expr.FILTER, Expr: i.FilterExpression, Err: err}
 	}
 	if i.Filter != nil && i.Filter.Legacy {
 		m = append(m, metrics.LegacyExprFilter)
