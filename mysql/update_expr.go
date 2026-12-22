@@ -6,6 +6,7 @@ package mysql
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -34,8 +35,13 @@ type Update struct {
 	PathsWritten string
 }
 
+var ErrNoUpdateExpr = errors.New("no update expression")
+
 func SQLUpdate(e *ddb.Expr, nv ddb.NameValue, idxer ddb.Indexer, snapshot bool, number string) (Update, error) {
-	if e == nil || len(e.Tokens) < 2 {
+	if e == nil {
+		return Update{}, ErrNoUpdateExpr
+	}
+	if len(e.Tokens) < 2 {
 		return Update{}, fmt.Errorf("nil or less than 2 tokens")
 	}
 	tokens := e.Tokens

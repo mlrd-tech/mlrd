@@ -35,6 +35,7 @@ type Table struct {
 	TTL        string            // attribute name
 	AWS        aws.Account
 	KeyCodes   map[string]Code `yaml:"-" json:"-"`
+	redactKeys bool
 }
 
 func (t *Table) Finalize(flags ff.Set) error {
@@ -96,6 +97,8 @@ func (t *Table) Finalize(flags ff.Set) error {
 		// with a user-defined index named "ttl".
 		t.Indexes["$ttl"] = idx
 	}
+
+	t.redactKeys = flags.Enabled(ff.LOG_KEY_REDACTION)
 
 	return nil
 }
@@ -171,6 +174,13 @@ func validateIndexAttribs(idx *Index, flags ff.Set) error {
 		}
 	}
 	return nil
+}
+
+func (t *Table) PrintKey(item Item) string {
+	if t.redactKeys {
+		return "[KEY REDACTED]"
+	}
+	return fmt.Sprint(t.PrimaryKey.AsKey(item))
 }
 
 // --------------------------------------------------------------------------

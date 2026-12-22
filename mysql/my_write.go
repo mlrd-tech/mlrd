@@ -325,15 +325,19 @@ func (s *Store) UpdateOne(ctx context.Context, input *ddb.WriteItem) (out *ddb.W
 
 	u, err := SQLUpdate(input.Update, input, s.k2c, oldVals || newVals, s.storage.Number)
 	if err != nil {
-		werr = merr.ErrExpr{
-			Type: expr.UPDATE,
-			Err:  err,
+		if err == ErrNoUpdateExpr {
+			u = Update{SetSQL: "d=d"}
+		} else {
+			werr = merr.ErrExpr{
+				Type: expr.UPDATE,
+				Err:  err,
+			}
+			return
 		}
-		return
 	}
 
 	var proj *ddb.Projection
-	if oldVals || newVals {
+	if (oldVals || newVals) && input.Update != nil {
 		proj, _, err = ddb.NewProjection(&u.PathsWritten, nil, input)
 		if err != nil {
 			werr = merr.Internal(
@@ -382,7 +386,9 @@ func (s *Store) UpdateOne(ctx context.Context, input *ddb.WriteItem) (out *ddb.W
 		}
 		if oldVals { // UPDATED_OLD
 			pb := ddb.Item{}
-			proj.Project(before, pb)
+			if proj != nil {
+				proj.Project(before, pb)
+			}
 			out.Attributes = pb
 		}
 	}
@@ -474,7 +480,9 @@ func (s *Store) UpdateOne(ctx context.Context, input *ddb.WriteItem) (out *ddb.W
 		}
 		if newVals { // UPDATED_NEW
 			pb := ddb.Item{}
-			proj.Project(after, pb)
+			if proj != nil {
+				proj.Project(after, pb)
+			}
 			out.Attributes = pb
 		}
 	}

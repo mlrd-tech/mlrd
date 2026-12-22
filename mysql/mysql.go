@@ -69,7 +69,7 @@ type Store struct {
 	queryInsertOver string // insert ODKU item=new.item, d=null
 	queryHardDelete string // delete
 	querySoftDelete string // update set d=1, item={}
-	queryBefore     string
+	querySnapshot   string
 	mewlWrite       string
 	mewlRead        string
 	itemExists      string
@@ -188,7 +188,7 @@ func (s *Store) Init(ctx context.Context, ddl db.DDL) error {
 	s.mewlWrite = mewl + `v=v+1`
 
 	s.itemExists = fmt.Sprintf("SELECT IFNULL(d, 0) FROM %s WHERE %s", s.tbl, s.ddb.PrimaryKeyClauseAny())
-	s.queryBefore = fmt.Sprintf("SELECT /* old */ item, IFNULL(d, 0) FROM %s WHERE %s FOR UPDATE", s.tbl, s.ddb.PrimaryKeyClauseAny())
+	s.querySnapshot = fmt.Sprintf("SELECT /* snapshot */ item, IFNULL(d, 0) FROM %s WHERE %s", s.tbl, s.ddb.PrimaryKeyClauseAny())
 
 	return nil
 }
@@ -227,12 +227,12 @@ func (s *Store) saveSnapshot(ctx context.Context, input *ddb.WriteItem, tx *db.T
 
 	var j json.RawMessage
 	var d byte
-	err := tx.QueryRowContext(ctx, s.queryBefore, s.ddb.PrimaryKeyValues(input.PkItem())...).Scan(&j, &d)
+	err := tx.QueryRowContext(ctx, s.querySnapshot, s.ddb.PrimaryKeyValues(input.PkItem())...).Scan(&j, &d)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, d == 1, nil
 		}
-		werr = merr.ErrQuery{Err: err, Query: s.queryBefore}
+		werr = merr.ErrQuery{Err: err, Query: s.querySnapshot}
 		return
 	}
 	if err := json.Unmarshal(j, &snapshot); err != nil {
