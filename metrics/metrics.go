@@ -103,6 +103,7 @@ const (
 	ReqUpdate         // all updates
 	ReqUpdateCond     // updates with conditions
 	ReqUpdateCondFail // ... but fail
+	ReqUpdateNoExpr   // update without update expr
 	ReqWriteBatch
 	ReqWriteTrx
 
@@ -227,6 +228,7 @@ var TableCounterNames = map[CounterType]string{
 	ReqUpdate:         "req_update",
 	ReqUpdateCond:     "req_update_cond",
 	ReqUpdateCondFail: "req_update_cond_fail",
+	ReqUpdateNoExpr:   "req_update_no_expr",
 
 	SQLWrite:     "sql_write",
 	SQLInsert:    "sql_insert",

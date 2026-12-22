@@ -12,6 +12,7 @@ import (
 	"github.com/mlrd-tech/mlrd/ddb"
 	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/mlrd-tech/mlrd/metrics"
+	"github.com/mlrd-tech/mlrd/mlog"
 )
 
 func (a *API) writeItem(rc requestContext) {
@@ -123,8 +124,8 @@ func (a *API) writeItem(rc requestContext) {
 		tbl.tm.Inc(mCond)
 	}
 	if op == ddb.W_UPD && input.Update == nil {
-		a.replyError(rc, merr.BadRequest(merr.B_INVALID, tbl.tableName, "missing update expression"))
-		return
+		tbl.tm.Inc(metrics.ReqUpdateNoExpr)
+		mlog.Warn(mlog.TABLE, tbl.tableName, "UpdateItem without update expression: %s", tbl.DDB.PrintKey(input.Key))
 	}
 
 	// -- Execute -----------------------------------------------------------

@@ -275,14 +275,30 @@ func (s Suite) Bugs(h *test.Harness) (string, test.F) {
 		h.AssertResult(albums)
 		h.AssertTables(albums, w.ddbRows, w.sqlRows)
 
-		h.ReturnsError(h.ClientError)
+		// No update expr is allowed: it upserts the key, which is why the 2nd
+		// row does not have Year. This is a valid "update" but a bad one
+		// because was the user intending to update the item or insert it?
+		// Can't tell.
+		starshipYear := test.Row{
+			Pk: "Starship",
+			Sk: "Knee Deep in the Hoopla",
+			Item: ddb.Item{
+				"Artist": ddb.Value{ddb.S, "Starship"},
+				"Title":  ddb.Value{ddb.S, "Knee Deep in the Hoopla"},
+				"Year":   ddb.Value{ddb.N, "1985"},
+			},
+		}
+		starshipKeyOnly := starshipYear.Clone()
+		delete(starshipKeyOnly.Item, "Year") // Year lost on bad update
+		w.Insert(starshipKeyOnly)
 		h.UpdateItem(
 			albums,
-			taylor,
-			"",
+			starshipYear,
+			"", // <- no update expr
 			test.Alias(),
 			dt.M(),
 		)
+		h.AssertTables(albums, w.ddbRows, w.sqlRows)
 
 		// Can't have empty string key values
 		invalidRow := test.Row{

@@ -23,6 +23,7 @@ const (
 	MYSQL_TLS                = "mysql-tls"
 	SAFE_LOGGING             = "safe-logging"
 	SAFE_PASSWORD            = "safe-password"
+	LOG_KEY_REDACTION        = "log-key-redaction"
 )
 
 var flags = map[string]bool{
@@ -38,6 +39,7 @@ var flags = map[string]bool{
 	MYSQL_TLS:                true,
 	SAFE_LOGGING:             true,
 	SAFE_PASSWORD:            true,
+	LOG_KEY_REDACTION:        true,
 }
 
 type Set []string
