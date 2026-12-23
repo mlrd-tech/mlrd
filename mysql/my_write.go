@@ -326,6 +326,14 @@ func (s *Store) UpdateOne(ctx context.Context, input *ddb.WriteItem) (out *ddb.W
 	u, err := SQLUpdate(input.Update, input, s.k2c, oldVals || newVals, s.storage.Number)
 	if err != nil {
 		if err == ErrNoUpdateExpr {
+			// Update with no update expression is allowed. It becomes an
+			// implicit insert without condition, so this method could call
+			// InsertOne or special-case the upd SQL below, but this case is
+			// such a bizarre outlier that a simple no-op update handles it
+			// (plus checking proj != nil for snapshots). This makes for a
+			// very pseudo-insert because it'll use the upsert path, which is
+			// the slowest. The API logs this case, so users who rely on it
+			// should really fix the app to PutItem instead.
 			u = Update{SetSQL: "d=d"}
 		} else {
 			werr = merr.ErrExpr{
