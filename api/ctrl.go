@@ -393,9 +393,9 @@ func (a *API) describeTable(rc requestContext) {
 	tc := ti.tc
 
 	if tc.Mode == config.MODE_0_DDB {
-		out, err := ti.tbl.ddbClient.DDB().DescribeTable(rc.ctx, &dynamodb.DescribeTableInput{TableName: aws.String(tableName)})
+		out, err := ti.tbl.ddbClient.DescribeTable(rc.ctx, tableName)
 		if err != nil {
-			a.replyError(rc, merr.ErrDDB{Err: err})
+			a.replyError(rc, err)
 			return
 		}
 		a.reply(rc, out)

@@ -6,6 +6,7 @@ package api_test
 import (
 	"bytes"
 	"cmp"
+	"errors"
 	"fmt"
 	"net/http"
 	"path/filepath"
@@ -14,6 +15,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/go-test/deep"
 
 	"github.com/mlrd-tech/mlrd/config"
@@ -406,6 +410,47 @@ func Test_CreateTable(t *testing.T) {
 
 	tbl := db.NewTable(*tc.DDB, tc.SQL.Node)
 	h.DropTable(tbl.Name)
+}
+
+// In mode 0, DescribeTable returns the DDB response unchanged. The SDK client
+// fails to decode it if timestamps aren't Unix timestamps (numbers).
+func Test_DescribeTable_Mode_0_DDB(t *testing.T) { // @AI
+	h := &test.Harness{
+		Test: t,
+		Mode: config.MODE_0_DDB,
+	}
+	h.Init(dataset.Albums1)
+	albums := dataset.Albums1.TableName
+	testTable, _ := h.TestTable(albums)
+	mlrd, ddbl := h.DDB()
+	input := &dynamodb.DescribeTableInput{TableName: aws.String(testTable)}
+
+	got, err := mlrd.DescribeTable(t.Context(), input)
+	h.Nil(err)
+	expect, err := ddbl.DescribeTable(t.Context(), input)
+	h.Nil(err)
+	if got.Table.CreationDateTime == nil || got.Table.CreationDateTime.IsZero() {
+		t.Errorf("CreationDateTime not set: %v", got.Table.CreationDateTime)
+	}
+	if diff := deep.Equal(got.Table, expect.Table); diff != nil {
+		t.Error(diff)
+	}
+
+	// DDB errors are returned unchanged, too: delete the table only in DDB,
+	// so mlrd still has it but DDB returns an error
+	_, err = ddbl.DeleteTable(t.Context(), &dynamodb.DeleteTableInput{TableName: aws.String(testTable)})
+	h.Nil(err)
+	_, err = mlrd.DescribeTable(t.Context(), input)
+	h.ClientError(err)
+	if _, ok := errors.AsType[*types.ResourceNotFoundException](err); !ok {
+		t.Errorf("got error %v, expected ResourceNotFoundException", err)
+	}
+
+	// Harness cleanup expects the table to exist
+	def, err := test.TableDef(testTable, h.TableConfig(albums), config.MODE_0_DDB, nil)
+	h.Nil(err)
+	_, err = ddbl.CreateTable(t.Context(), def)
+	h.Nil(err)
 }
 
 func Test_InternalWrite(t *testing.T) {

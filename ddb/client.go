@@ -6,6 +6,7 @@ package ddb
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 
@@ -50,6 +52,7 @@ type recHTTP struct {
 	header http.Header
 	body   []byte
 	code   int
+	all    bool // record body on success, too (default: only errors)
 }
 
 func (r *recHTTP) err(op string, err error) merr.ErrDDB {
@@ -68,8 +71,12 @@ func (c *recHTTP) Do(r *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	c.code = resp.StatusCode
-	if c.code >= 400 {
-		c.body, _ = io.ReadAll(resp.Body)
+	if c.code >= 400 || c.all {
+		c.body, err = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if err != nil && c.code < 400 {
+			return nil, err // don't return a truncated body as success
+		}
 		resp.Body = io.NopCloser(bytes.NewReader(c.body)) // let DDB client re-read
 		c.header = http.Header{}
 		for k := range resp.Header {
@@ -378,4 +385,20 @@ func (c *Client) BatchWriteItem(ctx context.Context, input *BatchWriteItemInput)
 		return nil, rec.err("BatchWriteItem", err)
 	}
 	return NewBatchWriteItemOutput(res), nil
+}
+
+// --------------------------------------------------------------------------
+
+// DescribeTable returns the raw JSON response from DDB so it can be sent to
+// the client unchanged. Don't return and re-encode the SDK output struct:
+// encoding/json writes its timestamps as RFC 3339 strings, but DDB clients
+// require Unix timestamps (numbers).
+func (c *Client) DescribeTable(ctx context.Context, tableName string) (json.RawMessage, merr.Error) { // @AI [dn]
+	rec := recHTTP{h: c.h, all: true}
+	setClient := func(o *dynamodb.Options) { o.HTTPClient = &rec }
+	_, err := c.c.DescribeTable(ctx, &dynamodb.DescribeTableInput{TableName: aws.String(tableName)}, setClient)
+	if err != nil {
+		return nil, rec.err("DescribeTable", err)
+	}
+	return rec.body, nil
 }
