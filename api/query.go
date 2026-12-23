@@ -21,7 +21,11 @@ func (a *API) query(rc requestContext) {
 
 	input := new(ddb.Select)
 	if err := json.Unmarshal(rc.b, input); err != nil {
-		a.replyError(rc, merr.ErrDecodeInput{As: "QueryInput", Err: err})
+		if e, ok := err.(merr.Error); ok {
+			a.replyError(rc, e)
+		} else {
+			a.replyError(rc, merr.ErrDecodeInput{As: "QueryInput", Err: err})
+		}
 		return
 	}
 

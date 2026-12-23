@@ -143,6 +143,21 @@ func (s Suite) Sets(h *test.Harness) (string, test.F) {
 
 		h.DeleteItem(sets, row, test.WithReturnValues(ddb.ALL_OLD, false))
 		h.AssertResult(sets, row)
+
+		// Duplicates in sets returns 400
+		h.ReturnsError(h.ClientError)
+		raw := dt.M(
+			"Id", dt.S("dupe"),
+			"ss", dt.SS("a", "b", "a"),
+		)
+		h.PutItem(sets, test.Row{}, test.WithRawItem(raw))
+
+		h.ReturnsError(h.ClientError)
+		raw = dt.M(
+			"Id", dt.S("dupe"),
+			"ss", dt.NS("1", "1.0"),
+		)
+		h.PutItem(sets, test.Row{}, test.WithRawItem(raw))
 	}
 }
 

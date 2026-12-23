@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	merr "github.com/mlrd-tech/mlrd/errors"
 	"github.com/shopspring/decimal"
 )
 
@@ -296,6 +297,9 @@ func (a *Value) build(v map[string]any) error {
 					s, _, err := check(v2)
 					if err != nil {
 						return fmt.Errorf("%s %d: %s", a.Code, i, err)
+					}
+					if _, ok := set[s]; ok {
+						return merr.BadRequest(merr.B_INVALID, "", "duplicate value in "+k)
 					}
 					set[s] = 0
 				}
