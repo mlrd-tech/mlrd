@@ -195,3 +195,16 @@ func WithWrongKey(item ddb.Item) OpOpt {
 		}
 	}
 }
+
+func WithRawItem(r map[string]types.AttributeValue) OpOpt {
+	return func(input any) {
+		switch t := input.(type) {
+		case *dynamodb.UpdateItemInput:
+		case *dynamodb.DeleteItemInput:
+		case *dynamodb.GetItemInput:
+			t.Key = r
+		case *dynamodb.PutItemInput:
+			t.Item = r
+		}
+	}
+}

@@ -35,7 +35,11 @@ func (a *API) batchWriteItem(rc requestContext) {
 
 	input := new(ddb.BatchWriteItemInput)
 	if err := json.Unmarshal(rc.b, input); err != nil {
-		a.replyError(rc, merr.ErrDecodeInput{As: "BatchWriteItemInput", Err: err})
+		if e, ok := err.(merr.Error); ok {
+			a.replyError(rc, e)
+		} else {
+			a.replyError(rc, merr.ErrDecodeInput{As: "BatchWriteItemInput", Err: err})
+		}
 		return
 	}
 

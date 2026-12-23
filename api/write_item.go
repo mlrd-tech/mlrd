@@ -21,7 +21,11 @@ func (a *API) writeItem(rc requestContext) {
 	// 1. Decode raw bytes from client
 	input := new(ddb.WriteItem)
 	if err := json.Unmarshal(rc.b, input); err != nil {
-		a.replyError(rc, merr.ErrDecodeInput{As: "WriteItem", Err: err})
+		if e, ok := err.(merr.Error); ok {
+			a.replyError(rc, e)
+		} else {
+			a.replyError(rc, merr.ErrDecodeInput{As: "WriteItem", Err: err})
+		}
 		return
 	}
 
