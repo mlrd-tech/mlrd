@@ -1,7 +1,7 @@
 # mlrd Development
 
 mlrd is a ground-up, true clean room implementation of the [DynamoDB (DDB) protocol](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Programming.LowLevelAPI.html) on SQL.
-As such, it follows many DDB conventions, limitations, and so forth; but under the hood it's quite different and novel.
+To clients, mlrd should be indistinguishable from DDB except noted "Technical Differences" (ops.md) or when explicitly configured differently (e.g. different limits).
 
 ## AI Code and Contributions
 
@@ -44,6 +44,14 @@ Then in the `mlrd` repo root, run:
 `go test -p=1 ./...`
 
 Unit tests have scaffolding for parallel runs, but `-p=1` still required because cross-package races still exist.
+
+## DynamoDB Local
+
+Development relies on DDB Local (run in duck pond), however these are known differences with real DynamoDB:
+
+- `UPDATED_OLD` and `UPDATED_NEW`: DDB Local returns full attribute (top-level and nested attributes) rather than only the updated attributes
+
+
 
 ## Item, Attribute, Value
 
@@ -114,17 +122,19 @@ A projection is a comma-separated set of paths.
 
 ## Update Order
 
+Because DDB updates reference _old_ item values, updates must be applied in this order on the _new_ item:
+
 1. SET
 2. ADD    (numbers and sets)
 3. DELETE (value from set)
 4. REMOVE (attributes and list elements)
 
-```
-JSON_SET
-JSON_REMOVE
-JSON_MERGE_PATCH
-JSON_MERGE_PRESERVE
-```
+Updates use only these JSON functions:
+
+- `JSON_SET`
+- `JSON_REMOVE`
+- `JSON_MERGE_PATCH`
+- `JSON_MERGE_PRESERVE`
 
 ## DDB Logic != SQL Logic
 
@@ -141,10 +151,10 @@ But it turns out that all DDB condition syntax is incredibly simple and maps dir
 ## MySQL Secondary Indexes
 
 ```sql
-KEY `idx_year` ((cast(json_unquote(json_extract(`item`,_utf8mb4'$.Year.N')) as double))) USING BTREE
+KEY `idx_year` ((cast(json_unquote(json_extract(`item`,_utf8mb4'$.Year.N')) as decimal(36,10)))) USING BTREE
 ```
 
-The N (double) _value_ must be cast, too, else MySQL doesn't use the secondary index.
+The N _value_ must be cast, too, else MySQL doesn't use the secondary index.
 
 - Functional Index
   - Can't be used as covering index: VGC is _hidden_: `| !hidden!Year!0!0 | double          | YES  | MUL | NULL    | VIRTUAL GENERATED |`
