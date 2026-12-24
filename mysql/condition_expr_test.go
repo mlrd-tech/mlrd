@@ -140,9 +140,10 @@ func Test_ConditionExpr_Cmp(t *testing.T) {
 		},
 
 		{
-			`Year > :y`,
+			`#YY > :y`,
 			test.MockAliases{
-				Values: ddb.Item{":y": {ddb.N, "1980"}},
+				Attribs: test.Alias("#YY", "Year"),
+				Values:  ddb.Item{":y": {ddb.N, "1980"}},
 			},
 			`Year > CAST(? AS ` + numberFormat + `)`,
 			[]any{dec("1980")},
@@ -300,11 +301,10 @@ func Test_ConditionExpr_Funcs(t *testing.T) {
 		},
 
 		{
-			"size(Name) <= :n",
+			"size(#n) <= :n",
 			test.MockAliases{
-				Values: ddb.Item{
-					":n": {ddb.N, "255"},
-				},
+				Attribs: test.Alias("#n", "Name"),
+				Values:  ddb.Item{":n": {ddb.N, "255"}},
 			},
 			`(CASE JSON_VALUE(JSON_KEYS(item, '$."Name"'),'$[0]') WHEN 'S' THEN CHAR_LENGTH(JSON_VALUE(item, '$."Name".S' RETURNING CHAR)) WHEN 'B' THEN LENGTH(FROM_BASE64(JSON_VALUE(item, '$."Name".B' RETURNING CHAR))) ELSE JSON_LENGTH(item->'$."Name".*', '$[0]') END) <= CAST(? AS ` + numberFormat + `)`,
 			[]any{dec("255")},
@@ -690,9 +690,10 @@ func Test_ConditionExpr_WithData(t *testing.T) {
 		//
 
 		item = &ddb.WriteItem{
-			TableName:           albums,
-			ConditionExpression: "attribute_not_exists(Year)", // FALSE
-			Key:                 patKey,
+			TableName:                albums,
+			ConditionExpression:      "attribute_not_exists(#yy)", // FALSE
+			Key:                      patKey,
+			ExpressionAttributeNames: test.Alias("#yy", "Year"),
 		}
 		item.ParseExpressions(pk, sk) // API calls this before store
 		h.CondFail(s.DeleteOne(test.Ctx, item))
@@ -715,8 +716,9 @@ func Test_ConditionExpr_WithData(t *testing.T) {
 		item = &ddb.WriteItem{
 			TableName:                 albums,
 			Key:                       taylorKey,
-			ConditionExpression:       "attribute_type(Year, :t)", // FALSE
+			ConditionExpression:       "attribute_type(#y, :t)", // FALSE
 			ExpressionAttributeValues: ddb.Item{":t": {ddb.S, "S"}},
+			ExpressionAttributeNames:  test.Alias("#y", "Year"),
 		}
 		item.ParseExpressions(pk, sk) // API calls this before store
 		h.CondFail(s.DeleteOne(test.Ctx, item))

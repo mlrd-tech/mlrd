@@ -35,6 +35,8 @@ Regarding the last point: mlrd is designed to be run by another (custom) service
 - `size(size) > :n` (attribute named `size`) returns 400; DDB accepts it
 - No local secondary indexes (LSI): CreateTable accepts but ignores them, so a Query on one returns 400 (unknown index)
 - Key attributes cannot contain 4-byte characters (e.g. `😀`) because MySQL scheme defintions are stored as utf8mb3 (Basic Multilingual Plane)
+- DDB allows `a[ 1 ]` (spaces within brackets), mlrd does not
+- DDB does not allow `a[01]` (leading zero), mlrd does
 
 ## Modes
 

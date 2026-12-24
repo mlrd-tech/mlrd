@@ -50,7 +50,7 @@ var testitem = ddb.Item{
 			"L2": ddb.Value{
 				ddb.M, ddb.Item{
 					"L3": ddb.Value{ddb.S, "L3value"},
-					"list": ddb.Value{
+					"list": ddb.Value{ // reserved word
 						ddb.L, []ddb.Value{
 							{ddb.S, "val0"},
 							{ddb.S, "val1"},
