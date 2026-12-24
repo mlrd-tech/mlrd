@@ -81,7 +81,7 @@ func TestProjection(t *testing.T) {
 		},
 
 		{
-			testitem, "L1.L2.list[1]",
+			testitem, "L1.L2.#list[1]",
 			ddb.Item{
 				"L1": {
 					ddb.M, ddb.Item{
@@ -404,7 +404,7 @@ func TestProjection(t *testing.T) {
 		},
 	}
 	aliases := test.MockAliases{
-		Attribs: test.Alias("#dotname", "not.ideal"),
+		Attribs: test.Alias("#dotname", "not.ideal", "#list", "list"),
 	}
 	for _, tc := range testcases {
 		t.Run(tc.p, func(t *testing.T) {
@@ -534,6 +534,8 @@ func Test_Invalid_Paths(t *testing.T) {
 		"a.[0]",
 		"[0]",
 		"a[0].[1]",
+		"a]",
+		"Year",
 	}
 	for _, bad := range badPaths {
 		_, _, err := ddb.NewProjection(&bad, nil, test.NoAliases)

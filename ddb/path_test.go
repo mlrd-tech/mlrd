@@ -40,6 +40,10 @@ func Test_Path_Validation(t *testing.T) {
 		{"x[1], x[1][0]", false},  // list overlap
 		{"x[1], x[01]", false},    // dupe once 01 -> 1
 		{"a.#i.x, a[0].y", false}, // a.#i->M, a[0]->L
+		{"x[1]]", false},          // trailing ]
+		{"a[1]]0]", false},        // 2nd ] supposed to be [
+		{"a[1][]", false},         // empty []
+		{"a[0]b]", false},         // a[0] ok but what b] is wrong
 	}
 	for _, tc := range testCases {
 		t.Run(tc.e, func(t *testing.T) {

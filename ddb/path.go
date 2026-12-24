@@ -31,7 +31,7 @@ func (s Segment) Key() string {
 	if s.List {
 		return "_" + s.Value
 	}
-	// Quote needed for this patholocial case: "a.b[0], #n[1]" and #i=a.b:
+	// Quote needed for this pathological case: "a.b[0], #n[1]" and #i=a.b:
 	//  .a.b_[0]
 	//  .a.b_[1]
 	// With quoting:
@@ -252,7 +252,10 @@ func parsePath(p string, nv NameValue, lm map[string]ListValueMap) ([]Segment, e
 			if a == "" {
 				return nil, fmt.Errorf("missing attribute alias: %s", s)
 			}
+		} else if MustAlias(a) {
+			return nil, fmt.Errorf("segment '%s' must be aliased (reserved word or non-alphanumeric characters)", a)
 		}
+
 		aseg := Segment{Value: a}
 		segments = append(segments, aseg)
 
@@ -308,43 +311,48 @@ func parsePath(p string, nv NameValue, lm map[string]ListValueMap) ([]Segment, e
 	return segments, nil
 }
 
-func parseListIndexes(p string) (string, []string, []int, string, error) {
-	firstIndex := strings.Index(p, "[")
+func parseListIndexes(s string) (string, []string, []int, string, error) {
+	firstIndex := strings.Index(s, "[")
 	if firstIndex == -1 {
-		return p, nil, nil, "", nil
+		return s, nil, nil, "", nil
 	}
 
-	if p[len(p)-1] != ']' {
+	if s[len(s)-1] != ']' {
 		return "", nil, nil, "", fmt.Errorf("missing closing ]")
 	}
 
-	if firstIndex == len(p)-2 {
+	if firstIndex == len(s)-2 {
 		return "", nil, nil, "", fmt.Errorf("empty list index")
 	}
 
 	intStr := []string{}
 	ints := []int{}
 	i := firstIndex + 1
-	for j := i; i < len(p) && j < len(p); j++ {
-		if (p[j] >= '0' && p[j] <= '9') || p[j] == '[' {
+	for j := i; i < len(s) && j < len(s); j++ {
+		if (s[j] >= '0' && s[j] <= '9') || s[j] == '[' {
 			continue
 		}
-		if p[j] == ']' {
-			n, err := strconv.Atoi(p[i:j])
+		if s[j] == ']' {
+			n, err := strconv.Atoi(s[i:j])
 			if err != nil {
 				// Atoi returns descriptive error message
 				return "", nil, nil, "", err
 			}
 			ints = append(ints, n)
 			intStr = append(intStr, "["+strconv.Itoa(n)+"]") // Iota so "02" -> "2"
+
+			// j at closing ], so j+1 must be next opening [ if not EOF
+			if j+1 < len(s) && s[j+1] != '[' {
+				return "", nil, nil, "", fmt.Errorf("unexpected character: %s", string(s[j+1]))
+			}
 			i = j + 2
-			j = j + 2
+			j = j + 1
 			continue
 		}
-		return "", nil, nil, "", fmt.Errorf("list index not an integer: %s", p[i:j+1])
+		return "", nil, nil, "", fmt.Errorf("list index not an integer: %s", s[i:j+1])
 
 	}
-	return p[0:firstIndex], intStr, ints, p[firstIndex:], nil
+	return s[0:firstIndex], intStr, ints, s[firstIndex:], nil
 }
 
 // --------------------------------------------------------------------------
